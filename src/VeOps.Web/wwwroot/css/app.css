@@ -404,14 +404,23 @@ tr[data-clickable-row] .row-actions { cursor: default; }
    change the other. */
 .meta-item .v { font-size: 14px; font-weight: 500; min-height: 30px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; }
 .meta-item .v a { color: var(--focus); }
-/* Stacked variant for pages whose values are long (email, dates, notes) — Candidate detail. On a
-   phone the default two-up grid leaves each value about 60px beside its 118px label, so an email
-   wraps every few characters (reported 2026-12-03). One column, label over value, until --bp-md,
-   where the desktop auto-fit grid has room again. Two classes so it beats `.meta-item .v`. */
-.meta-grid.meta-grid-stack { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.meta-grid.meta-grid-stack .meta-item { flex-direction: column; align-items: flex-start; gap: 2px; }
-.meta-grid.meta-grid-stack .meta-item .k { flex: 0 0 auto; }
-.meta-grid.meta-grid-stack .meta-item .v { min-height: 0; }
+/* On a phone every .meta-grid is one column with the label over the value. The old two-up grid left
+   each value about 60px beside its 118px label, so emails, fees and dates wrapped every few
+   characters (Candidate detail and Session detail, reported 2026-12-03). The desktop layer below
+   (--bp-md) restores label-beside-value. Two classes so it beats `.meta-item .v`. */
+.meta-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.meta-grid .meta-item { flex-direction: column; align-items: flex-start; gap: 2px; }
+.meta-grid .meta-item .k { flex: 0 0 auto; }
+.meta-grid .meta-item .v { min-height: 0; }
+/* Email history on a phone: label over timestamp, so the mono date ("12/3/2026 4:14 PM ET") keeps
+   one line instead of wrapping beside a long template name (reported 2026-12-03). Below --bp-md
+   only; the desktop table is untouched. */
+@media (max-width: 767.98px) {
+  table.email-history, table.email-history tbody, table.email-history tr, table.email-history td { display: block; }
+  table.email-history tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  table.email-history td { padding: 0; border: none; }
+  table.email-history td.mono { margin-top: 2px; font-size: 13px; color: var(--ink-soft); }
+}
 /* Row-wrapped on a phone so the actions sit under the session meta rather than in a narrow
    right-hand column; a right-aligned stack again from --bp-md. */
 .panel-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -984,10 +993,9 @@ footer.roster { margin-top: 28px; background: var(--surface); border: 1px solid 
      align-items: start keeps every label on the row's top edge, so a cell carrying a button does
      not push its neighbours' text down. */
   .meta-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 32px; align-items: start; }
-  .meta-grid.meta-grid-stack { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 32px; }
-  .meta-grid.meta-grid-stack .meta-item { flex-direction: row; align-items: center; gap: 12px; }
-  .meta-grid.meta-grid-stack .meta-item .k { flex: 0 0 118px; }
-  .meta-grid.meta-grid-stack .meta-item .v { min-height: 30px; }
+  .meta-grid .meta-item { flex-direction: row; align-items: center; gap: 12px; }
+  .meta-grid .meta-item .k { flex: 0 0 118px; }
+  .meta-grid .meta-item .v { min-height: 30px; }
   .panel-actions { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
 
   .auth-wrap { padding-top: 48px; }
