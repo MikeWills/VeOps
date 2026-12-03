@@ -412,6 +412,15 @@ tr[data-clickable-row] .row-actions { cursor: default; }
 .meta-grid.meta-grid-stack .meta-item { flex-direction: column; align-items: flex-start; gap: 2px; }
 .meta-grid.meta-grid-stack .meta-item .k { flex: 0 0 auto; }
 .meta-grid.meta-grid-stack .meta-item .v { min-height: 0; }
+/* Email history on a phone: label over timestamp, so the mono date ("12/3/2026 4:14 PM ET") keeps
+   one line instead of wrapping beside a long template name (reported 2026-12-03). Below --bp-md
+   only; the desktop table is untouched. */
+@media (max-width: 767.98px) {
+  table.email-history, table.email-history tbody, table.email-history tr, table.email-history td { display: block; }
+  table.email-history tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  table.email-history td { padding: 0; border: none; }
+  table.email-history td.mono { margin-top: 2px; font-size: 13px; color: var(--ink-soft); }
+}
 /* Row-wrapped on a phone so the actions sit under the session meta rather than in a narrow
    right-hand column; a right-aligned stack again from --bp-md. */
 .panel-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
