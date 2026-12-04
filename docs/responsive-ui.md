@@ -207,6 +207,31 @@ the very change it is meant to verify — look at the render as well.
 At 390px the header is unaffected by any of this (the card layer is a separate rule): two columns, no
 horizontal page scroll, nothing clipped, and the pencil is a 34×31px touch target.
 
+## The stacked meta-grid (2026-12-03)
+
+Below `--bp-md` every `.meta-grid` is **one column, label over value**; from `--bp-md` up it is the
+auto-fit grid with the label beside the value (`flex: 0 0 118px`). It used to be a two-up grid at
+every width, which left each value about 60px wide next to its 118px label: on a phone an email,
+the fee line and a timestamp wrapped every few characters (reported on Candidate detail and Session
+detail, shipped as `2026.12.0`/`2026.12.1`). It is the base rule, not a per-page class, because a
+dozen pages use the grid (Session, VE detail, Team settings, Stats, Submit to VEC …).
+
+Email history on Candidate detail is a plain table, so it stacks label over date separately
+(`table.email-history`, phone only).
+
+`MetaGridMobileLayoutTests` pins the rules (stacked in the base layer, row restored in the desktop
+layer). CSS cannot be rendered in xUnit, so the *result* was verified in the harness above, with a
+before/after pair of the same markup at 390px and 1160px:
+
+| | 390px | 1160px |
+|---|---|---|
+| Before | label beside value, 2 columns, narrowest value 41px | label beside value, 3 columns |
+| After | label over value, 1 column | unchanged |
+
+Two things worth carrying: `file://` is blocked for the browser tools, so the harness needs a local
+HTTP server (the project's dev port, 5158, if it is free); and the harness page reads each inner
+frame's measurements by `postMessage`, since frames on different origins cannot be read directly.
+
 ## iOS zoom — why controls are 16px on mobile
 
 iOS Safari auto-zooms the viewport when a control with `font-size` below 16px receives focus, and it
