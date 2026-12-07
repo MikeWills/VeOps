@@ -10,6 +10,7 @@ using VeOps.Core.Entities;
 using VeOps.Core.Messaging;
 using VeOps.Core.Navigation;
 using VeOps.Core.Payments;
+using VeOps.Core.Uls;
 
 namespace VeOps.Web.Pages.SessionManager;
 
@@ -161,6 +162,69 @@ public class ApplicantStatusModel(
             .OrderByDescending(c => c.LicenseGrantDateUtc)
             .ToListAsync();
         RecentlyIssued = recentlyIssued.Select(ToRecentlyIssuedRow).ToList();
+    }
+
+    /// <summary>
+    /// Download of one of the two tables (#588), with exactly the columns on screen — Team only when the
+    /// picker shows it — and the same team filter. <c>format=csv</c> is a spreadsheet file;
+    /// <c>format=md</c> is a Discord post (aligned text in code fences, see <see cref="TableExport"/>).
+    /// Goes through <see cref="OnGetAsync"/> so access scoping is the page's own, not a second copy.
+    /// </summary>
+    public async Task<IActionResult> OnGetExportAsync(string? list, string? format)
+    {
+        await OnGetAsync();
+        if (!HasTeamContext)
+        {
+            return Forbid();
+        }
+
+        var withTeam = AvailableTeams.Count > 1;
+        var table = string.Equals(list, "recent", StringComparison.OrdinalIgnoreCase)
+            ? BuildRecentTable(withTeam)
+            : BuildPendingTable(withTeam);
+
+        var today = DateOnly.FromDateTime(UlsSchedule.ToEasternDate(timeProvider.GetUtcNow().UtcDateTime));
+        if (string.Equals(format, "md", StringComparison.OrdinalIgnoreCase))
+        {
+            var text = TableExport.ToDiscordMarkdown(table, today.ToString("MMM d, yyyy", CultureInfo.InvariantCulture));
+            return File(System.Text.Encoding.UTF8.GetBytes(text), "text/markdown; charset=utf-8", TableExport.FileName(table.Title, today, "md"));
+        }
+
+        return File(CsvExport.ToBytes(new System.Text.StringBuilder(TableExport.ToCsv(table))), "text/csv", TableExport.FileName(table.Title, today, "csv"));
+    }
+
+    private ExportTable BuildPendingTable(bool withTeam)
+    {
+        var headers = new List<string> { "Candidate" };
+        if (withTeam) headers.Add("Team");
+        headers.AddRange(["FRN", "Session", "License class", "Status", "Application received", "Days pending"]);
+
+        var rows = Pending.Select(r =>
+        {
+            var cells = new List<string> { r.Name };
+            if (withTeam) cells.Add(r.TeamName);
+            cells.AddRange([r.Frn, r.SessionDateLine, r.LicenseClassLine, r.StatusLabel, r.ApplicationReceivedLine, r.DaysPending?.ToString(CultureInfo.InvariantCulture) ?? "—"]);
+            return (IReadOnlyList<string>)cells;
+        }).ToList();
+
+        return new ExportTable("Pending FCC grant", headers, rows);
+    }
+
+    private ExportTable BuildRecentTable(bool withTeam)
+    {
+        var headers = new List<string> { "Candidate" };
+        if (withTeam) headers.Add("Team");
+        headers.AddRange(["Session", "Call sign", "License class", "Granted"]);
+
+        var rows = RecentlyIssued.Select(r =>
+        {
+            var cells = new List<string> { r.Name };
+            if (withTeam) cells.Add(r.TeamName);
+            cells.AddRange([r.SessionDateLine, r.CallSign, r.LicenseClassLine, r.GrantDateLine]);
+            return (IReadOnlyList<string>)cells;
+        }).ToList();
+
+        return new ExportTable("Recently issued", headers, rows);
     }
 
     private PendingRow ToPendingRow(Candidate c, DateTime now, bool hasUnpaidPayment)

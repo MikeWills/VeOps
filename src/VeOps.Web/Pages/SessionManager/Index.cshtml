@@ -1,4 +1,4 @@
-﻿@page
+@page
 @model VeOps.Web.Pages.SessionManager.IndexModel
 @{
     ViewData["Title"] = "Sessions";
@@ -10,6 +10,9 @@
     <div>
         <p class="eyebrow">Sessions</p>
         <h1>Sessions</h1>
+    </div>
+    <div class="export-links">
+        <a class="btn-secondary btn-sm" href="@Model.BuildExportUrl()" title="Download every session matching the filters below as a spreadsheet file — dates and times only, no candidate information">Export CSV</a>
     </div>
 </div>
 
