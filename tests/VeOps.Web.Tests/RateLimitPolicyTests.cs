@@ -30,6 +30,7 @@ public class RateLimitPolicyTests
     [InlineData("/Account/Login")]
     [InlineData("/Account/ForgotPassword")]
     [InlineData("/VeSelfService/SignIn")]
+    [InlineData("/Book/HRCC")]
     public void AbusableHumanPathsGetTheInteractiveBucket(string path) =>
         Assert.Equal(RateLimitPolicy.Bucket.Interactive, RateLimitPolicy.For(new PathString(path)));
 

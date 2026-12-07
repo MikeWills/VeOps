@@ -11,6 +11,12 @@ public class PiiPurgeResult
     /// <summary>VEs whose contact details were cleared after the inactivity window (#313 / L-07).</summary>
     public int VolunteerExaminersPurged { get; set; }
 
+    /// <summary>Booking requests (a stranger's name and address) deleted once every time they asked for is past the retention window (#580).</summary>
+    public int BookingRequestsPurged { get; set; }
+
+    /// <summary>Availability windows whose date is past the retention window (#580).</summary>
+    public int AvailabilityWindowsPurged { get; set; }
+
     /// <summary>Consumed or long-expired self-service tokens removed (#303, D-03). Set by PiiPurgeJob
     /// rather than by the service — see the comment there for why the composition lives at that
     /// layer.</summary>

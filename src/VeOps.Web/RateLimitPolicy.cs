@@ -41,6 +41,10 @@ public static class RateLimitPolicy
         // hits the database to resolve it. Exactly the shape #264 was about, so it is bucketed
         // deliberately rather than left to fall through to no limit at all.
         : path.StartsWithSegments("/Account") || path.StartsWithSegments("/VeSelfService") || path.StartsWithSegments("/ve")
+            // /Book is the anonymous candidate booking page (#580): it reads the database to list times
+            // and writes a row that holds a stranger's name and address. Bucketed deliberately, for the
+            // same reason as /ve above.
+            || path.StartsWithSegments("/Book")
             ? Bucket.Interactive
         : Bucket.Unlimited;
 }

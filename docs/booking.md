@@ -175,3 +175,22 @@ just been approved. So:
 
 **Open:** whether a candidate is emailed on *submit* ("we got your request"). Recommended, not decided:
 without it, a mistyped address is never discovered.
+
+## The public booking page (PR 3)
+
+`/Book/{teamCode}` (the team's ExamTools code, already public) is anonymous, antiforgery-protected and in the
+Interactive rate-limit bucket. A team takes bookings when it has upcoming availability windows — there is no
+separate on/off switch, and a team with no settings row uses `BookingDefaults`.
+
+- **Slots** come from `SlotCalculator` (pure). A block must fit inside one lead's window; starts step from each
+  window's start; lead time bounds the earliest start (inclusive), max-days the latest. Window times are
+  wall-clock in the team zone, so DST moves the UTC hour; a time in the spring-forward gap is skipped.
+- **Capacity**: a time is full when approved bookings overlapping it equal the leads covering it. Pending requests
+  hold nothing, so nobody can lock a calendar by filing requests they never keep.
+- **Submit** (`BookingRequestService`) trusts nothing posted: every start is recomputed against the current slots,
+  one bad time refuses the whole request, 1–3 distinct times, and one address may hold at most 3 pending requests
+  per team. Each slot's end is frozen from the durations at submit time. The audit entry carries no name or address.
+- **Retention**: `PiiPurgeService` deletes a booking request once its *last* slot ended more than
+  `PiiRetentionWindowDays` ago, and availability windows once their date is that old. No-op while the window is
+  unset. The privacy page says so.
+- Not here yet: approval screen, banner, emails, expiry job (PR 4) and the ExamTools write (Phase 2).
