@@ -27,17 +27,25 @@ public class BookingSlotService(AppDbContext dbContext, TimeProvider timeProvide
             return [];
         }
 
+        var overrides = await dbContext.TeamBookingDurations.AsNoTracking()
+            .Where(d => d.TeamId == teamId)
+            .ToDictionaryAsync(d => d.Level, d => d.Minutes, cancellationToken);
+        return await GetSlotsForLengthAsync(teamId, BookingDefaults.Minutes(levels, overrides), cancellationToken);
+    }
+
+    /// <summary>
+    /// Bookable starts for a block of a given length. Approval uses this with the length <b>frozen on
+    /// the request</b>, not today's durations, so a team editing its durations never changes whether
+    /// an existing request can be approved.
+    /// </summary>
+    public async Task<IReadOnlyList<BookableSlot>> GetSlotsForLengthAsync(int teamId, int length, CancellationToken cancellationToken)
+    {
         var settings = await dbContext.TeamBookingSettings.AsNoTracking()
             .SingleOrDefaultAsync(s => s.TeamId == teamId, cancellationToken);
         var leadTime = settings?.LeadTimeMinutes ?? BookingDefaults.LeadTimeMinutes;
         var increment = settings?.SlotIncrementMinutes ?? BookingDefaults.SlotIncrementMinutes;
         var maxDays = settings?.MaxDaysAhead ?? BookingDefaults.MaxDaysAhead;
         var zone = TimeZoneInfo.FindSystemTimeZoneById(settings?.TimeZoneId ?? "America/New_York");
-
-        var overrides = await dbContext.TeamBookingDurations.AsNoTracking()
-            .Where(d => d.TeamId == teamId)
-            .ToDictionaryAsync(d => d.Level, d => d.Minutes, cancellationToken);
-        var length = BookingDefaults.Minutes(levels, overrides);
 
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone));
