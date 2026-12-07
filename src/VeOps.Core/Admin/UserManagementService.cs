@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
@@ -587,6 +587,7 @@ public class UserManagementService(UserManager<User> userManager, AppDbContext d
         await CheckAsync("watched license added", dbContext.WatchedLicenses.Where(w => w.AddedByUserId == userId).Select(w => w.Id));
         // A refund is a financial record naming who authorized real money going back out (#375).
         // Of everything on this list it is the one least suitable for quiet removal.
+        await CheckAsync("booking request decided", dbContext.BookingRequests.Where(r => r.DecidedByUserId == userId).Select(r => r.Id));
         await CheckAsync("refund issued", dbContext.Refunds.Where(r => r.RequestedByUserId == userId).Select(r => r.Id));
 
         // Mail this account actually sent to candidates, in text it wrote itself (#144). Refused for

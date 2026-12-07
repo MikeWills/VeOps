@@ -18,6 +18,7 @@ namespace VeOps.Core.Migrations
                     Id = table.Column<int>(type: "INTEGER", nullable: false)
                         .Annotation("Sqlite:Autoincrement", true),
                     TeamId = table.Column<int>(type: "INTEGER", nullable: false),
+                    LeadUserId = table.Column<int>(type: "INTEGER", nullable: false),
                     Date = table.Column<DateOnly>(type: "TEXT", nullable: false),
                     StartTime = table.Column<TimeOnly>(type: "TEXT", nullable: false),
                     EndTime = table.Column<TimeOnly>(type: "TEXT", nullable: false)
@@ -25,6 +26,12 @@ namespace VeOps.Core.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_AvailabilityWindows", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_AvailabilityWindows_AspNetUsers_LeadUserId",
+                        column: x => x.LeadUserId,
+                        principalTable: "AspNetUsers",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_AvailabilityWindows_Teams_TeamId",
                         column: x => x.TeamId,
@@ -59,7 +66,7 @@ namespace VeOps.Core.Migrations
                         column: x => x.DecidedByUserId,
                         principalTable: "AspNetUsers",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.SetNull);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_BookingRequests_Teams_TeamId",
                         column: x => x.TeamId,
@@ -109,6 +116,11 @@ namespace VeOps.Core.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_AvailabilityWindows_LeadUserId",
+                table: "AvailabilityWindows",
+                column: "LeadUserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_AvailabilityWindows_TeamId_Date",

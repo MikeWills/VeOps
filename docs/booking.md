@@ -37,7 +37,8 @@ picker offers only starts where the whole summed block fits inside one open wind
 - Double-booking is an overlap check (`newStart < existingEnd AND newEnd > existingStart`) in a
   transaction at approval. A unique index on (team, start) is **not** enough with variable lengths.
   Test it on real SQLite, not InMemory.
-- One candidate at a time per window to start.
+- One candidate at a time **per lead**, to start. Windows belong to a lead (below), so two leads whose
+  windows overlap in time can each take a candidate at once; the overlap check is per lead, not per team.
 - Pending requests past their start time expire via a scan-based job.
 - The public page is anonymous, rate-limited and antiforgery-protected (same shape as the youth-rate
   page).
@@ -97,6 +98,14 @@ the request row is not needed after. **Not built yet — it goes in `PiiPurgeSer
 before PR 3 (the public page) ships**, since PR 3 is the first thing that writes PII here.
 
 ## Who edits what (decided 2026-12-07)
+
+- **Every window belongs to a lead** (`AvailabilityWindow.LeadUserId`): "Lead 1 tests 11–1, Lead 2
+  tests 4–6 the same day." **Anyone who can work the team may add or edit any lead's windows**, to
+  keep it simple (the audit log records who changed what); the lead is whose session it is, not who
+  may edit it. That lead is also who the ExamTools session names as `teamLeadCallsign` in Phase 2, so
+  a lead without a call sign on their account cannot be put on a window that creates a session.
+  Deleting a lead's account removes their windows (their own availability, like a team membership);
+  deleting someone who *decided* a booking request is refused, like every other history reference.
 
 - **The availability schedule is open to every role that can work a team's sessions** (SystemAdmin,
   TeamAdmin, TeamLead, SessionManager), scoped to the teams they may manage. It is therefore **its own

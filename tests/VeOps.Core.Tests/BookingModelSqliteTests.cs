@@ -33,15 +33,22 @@ public class BookingModelSqliteTests
         var (connection, db, team) = await CreateAsync();
         await using var _ = connection;
         var date = new DateOnly(2026, 12, 15);
-        db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, Date = date, StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(12, 0) });
-        db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, Date = date, StartTime = new TimeOnly(18, 30), EndTime = new TimeOnly(21, 0) });
+        var lead1 = new User { Name = "Lead One", UserName = "l1", Email = "l1@example.org" };
+        var lead2 = new User { Name = "Lead Two", UserName = "l2", Email = "l2@example.org" };
+        db.Users.AddRange(lead1, lead2);
+        await db.SaveChangesAsync();
+        // Two leads, same day, different hours: each window belongs to the lead who will run it.
+        db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, LeadUserId = lead1.Id, Date = date, StartTime = new TimeOnly(11, 0), EndTime = new TimeOnly(13, 0) });
+        db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, LeadUserId = lead2.Id, Date = date, StartTime = new TimeOnly(16, 0), EndTime = new TimeOnly(18, 0) });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
         var windows = await db.AvailabilityWindows.Where(w => w.TeamId == team.Id).OrderBy(w => w.StartTime).ToListAsync();
 
         Assert.Equal(2, windows.Count);
-        Assert.Equal(new TimeOnly(18, 30), windows[1].StartTime);
+        Assert.Equal(new TimeOnly(16, 0), windows[1].StartTime);
+        Assert.Equal(lead1.Id, windows[0].LeadUserId);
+        Assert.Equal(lead2.Id, windows[1].LeadUserId);
         Assert.Equal(date, windows[0].Date);
     }
 
@@ -117,7 +124,10 @@ public class BookingModelSqliteTests
         var start = new DateTime(2026, 12, 15, 23, 0, 0, DateTimeKind.Utc);
         db.TeamBookingSettings.Add(new TeamBookingSettings { TeamId = team.Id });
         db.TeamBookingDurations.Add(new TeamBookingDuration { TeamId = team.Id, Level = ExamLevels.Extra, Minutes = 45 });
-        db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, Date = new DateOnly(2026, 12, 15), StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(12, 0) });
+        var lead = new User { Name = "Lead", UserName = "l", Email = "l@example.org" };
+        db.Users.Add(lead);
+        await db.SaveChangesAsync();
+        db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, LeadUserId = lead.Id, Date = new DateOnly(2026, 12, 15), StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(12, 0) });
         db.BookingRequests.Add(new BookingRequest { TeamId = team.Id, CandidateName = "A", Email = "a@example.org", Levels = ExamLevels.Extra, StartUtc = start, EndUtc = start.AddMinutes(45), CreatedUtc = start });
         await db.SaveChangesAsync();
 

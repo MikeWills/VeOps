@@ -11,7 +11,7 @@ using VeOps.Core.Data;
 namespace VeOps.Core.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261207174623_BookingDataModel")]
+    [Migration("20261207181250_BookingDataModel")]
     partial class BookingDataModel
     {
         /// <inheritdoc />
@@ -238,6 +238,9 @@ namespace VeOps.Core.Migrations
                     b.Property<TimeOnly>("EndTime")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("LeadUserId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<TimeOnly>("StartTime")
                         .HasColumnType("TEXT");
 
@@ -245,6 +248,8 @@ namespace VeOps.Core.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LeadUserId");
 
                     b.HasIndex("TeamId", "Date");
 
@@ -2143,11 +2148,19 @@ namespace VeOps.Core.Migrations
 
             modelBuilder.Entity("VeOps.Core.Entities.AvailabilityWindow", b =>
                 {
+                    b.HasOne("VeOps.Core.Entities.User", "LeadUser")
+                        .WithMany()
+                        .HasForeignKey("LeadUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("VeOps.Core.Entities.Team", "Team")
                         .WithMany()
                         .HasForeignKey("TeamId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("LeadUser");
 
                     b.Navigation("Team");
                 });
@@ -2157,7 +2170,7 @@ namespace VeOps.Core.Migrations
                     b.HasOne("VeOps.Core.Entities.User", "DecidedByUser")
                         .WithMany()
                         .HasForeignKey("DecidedByUserId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("VeOps.Core.Entities.Team", "Team")
                         .WithMany()

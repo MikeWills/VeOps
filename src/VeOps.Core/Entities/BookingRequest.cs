@@ -31,7 +31,7 @@ public class BookingRequest
 
     public DateTime CreatedUtc { get; set; }
 
-    /// <summary>Who approved or declined it. Null while pending, and after an expiry, which nobody decides.</summary>
+    /// <summary>Who approved or declined it. Null while pending, and after an expiry, which nobody decides. Restrict: a decision records what a person did, so deleting that person is refused, like every other history reference.</summary>
     public int? DecidedByUserId { get; set; }
     public User? DecidedByUser { get; set; }
     public DateTime? DecidedUtc { get; set; }
