@@ -87,6 +87,21 @@ unused. To undo the schema as well, restore the pre-deploy snapshot (key ring fi
 on a database nobody has booked against, `dotnet ef migrations remove` before it ships /
 `DROP TABLE` the four tables. Nothing writes to them until PR 3 (the public page).
 
-**Open before PR 3 ships: retention of `BookingRequests` PII** (name, email, call sign — people who
-may never become candidates). The PII purge job must cover it, and the rule for a request that was
-declined, expired or never approved needs deciding. Tracked on #580.
+**Retention (decided 2026-12-07).** Booking data is kept exactly as long as candidate PII: the
+deployment-wide `SystemSettings.PiiRetentionWindowDays`, and like `PiiPurgeService` it does nothing
+while that is unset. Past rows are **deleted**, not blanked, once they are at least that many whole
+days old: a `BookingRequest` by the end of its slot (`EndUtc`), whatever its status, and an
+`AvailabilityWindow` by its `Date` (no PII, but nothing past is kept longer than the PII is). An
+approved request has already produced a session and candidate, which carry their own retention, so
+the request row is not needed after. **Not built yet — it goes in `PiiPurgeService` and must land
+before PR 3 (the public page) ships**, since PR 3 is the first thing that writes PII here.
+
+## Who edits what (decided 2026-12-07)
+
+- **The availability schedule is open to every role that can work a team's sessions** (SystemAdmin,
+  TeamAdmin, TeamLead, SessionManager), scoped to the teams they may manage. It is therefore **its own
+  page, not a Team Settings section**, because Team Settings is admin-only and anyone who runs
+  sessions should be able to say when they are free.
+- Booking settings (lead time, increment, max days, time zone) and the per-level durations are team
+  policy rather than a schedule, so they stay on Team Settings for admins. Not stated by Mike; easy
+  to open up if wanted.
