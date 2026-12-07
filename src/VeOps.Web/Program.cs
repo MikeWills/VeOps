@@ -1,4 +1,4 @@
-﻿using System.Threading.RateLimiting;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -145,6 +145,7 @@ builder.Services.AddScoped<VolunteerExaminerManagementService>();
 builder.Services.AddScoped<DiscordTagSyncService>();
 builder.Services.AddScoped<VolunteerExaminerMergeService>();
 builder.Services.AddScoped<VolunteerExaminerImportService>();
+builder.Services.AddScoped<VeOps.Core.Booking.AvailabilityService>();
 builder.Services.AddScoped<VeSelfServiceLinkService>();
 builder.Services.AddScoped<VeEmailChangeService>();
 builder.Services.AddScoped<VeSessionInvitationService>();

@@ -126,3 +126,21 @@ before PR 3 (the public page) ships**, since PR 3 is the first thing that writes
 - Booking settings (lead time, increment, max days, time zone) and the per-level durations are team
   policy rather than a schedule, so they stay on Team Settings for admins. Not stated by Mike; easy
   to open up if wanted.
+
+## The availability page (PR 2)
+
+`Pages/SessionManager/Availability`, `[Authorize(Roles = RoleGroups.AllRoles)]`, with a nav link for
+every role. The rules live in `AvailabilityService` (Core), not the page:
+
+- Add and delete only; to change hours, remove and re-add. Edit can come if it is missed.
+- A window needs end after start, a date no earlier than **today in the team's zone**, a lead who is
+  on the team (SystemAdmins are not on a roster), and no overlap with **that lead's own** other
+  window that day. Back-to-back is fine; two different leads overlapping is the normal case.
+- Everything is checked against the window's own team, never a team id the browser sent. Anyone who
+  can view the team may add or delete.
+- Add and delete are audit-logged with the team id, so a TeamAdmin sees them.
+- A window whose lead resolves to no ExamTools call sign (`ExamToolsLeadCallsign`) is flagged in the
+  list, so the gap is visible long before Phase 2 needs it.
+
+Booking settings and per-level durations are **not** here: they are admin-only team policy and go on
+Team Settings (next).
