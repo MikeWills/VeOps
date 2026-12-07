@@ -202,3 +202,19 @@ separate on/off switch, and a team with no settings row uses `BookingDefaults`.
 - **Candidate receipt email**: every submitted request sends a "We got your request" email to the candidate,
   immediately, listing the times they offered. It is separate from the approved/declined emails and goes out once
   per request, not per slot. Built in PR 4 with the other booking emails, as a message trigger.
+
+## Approvals, the banner and expiry (PR 4a)
+
+- **Approve one time** (`BookingDecisionService`): the chosen slot becomes Approved, the request Approved, every
+  other slot **Superseded without a word to the candidate**. **Decline** is whole-request and closes every open
+  slot. Anyone who can work the team may decide, like the availability schedule.
+- **The time is re-checked at approval**, in one transaction, by asking `BookingSlotService` whether that start is
+  still bookable *for the length frozen on the request*: window still there, lead time not run out, capacity not
+  used up (approved bookings overlapping it < leads covering it). Otherwise `SlotUnavailable`; nothing changes.
+- **Where it shows** (`BookingPendingQuery`): an approval list under the sessions list, and a banner on every page
+  while anything is pending for the viewer's teams. Both come from one query, so the banner's count matches the
+  rows. Requests whose times have all passed are hidden before the job marks them.
+- **Expiry** (`BookingExpiryJob`, hourly, per team): Pending requests whose every slot has started become Expired.
+  Nobody decides an expiry, so `DecidedByUserId` stays null.
+- **Emails are PR 4b** (new-request notice to the covering lead(s) and their Session Manager(s), the candidate's
+  receipt, approved, and declined-only-when-nothing-approved). Until then nothing is sent.

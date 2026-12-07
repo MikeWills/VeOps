@@ -1,4 +1,4 @@
-﻿@page
+@page
 @model VeOps.Web.Pages.SessionManager.IndexModel
 @{
     ViewData["Title"] = "Sessions";
@@ -182,6 +182,8 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_BookingRequestsPanel" />
 
 @* One confirmation modal per deletable row — matches the per-item modal pattern the Detail page
    already uses for candidate refund/FRN. Bounded by page size (max 100). *@

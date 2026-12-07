@@ -1,0 +1,48 @@
+@using VeOps.Core.Authorization
+@using VeOps.Core.Booking
+@using VeOps.Core.Entities
+@using Microsoft.AspNetCore.Identity
+@inject UserManager<User> UserManager
+@inject VeOps.Core.Data.AppDbContext DbContext
+@inject SessionAccessScope AccessScope
+@inject BookingPendingQuery PendingQuery
+@{
+    // Same user the layout already loaded — see CurrentUserLoader.GetCachedUserWithManagerAsync.
+    var user = await UserManager.GetCachedUserWithManagerAsync(DbContext, Context, User);
+    IReadOnlyList<PendingBookingRow> rows = [];
+    if (user is not null)
+    {
+        // null = every team, and only a SystemAdmin gets it — see SessionAccessScope.
+        var teamIds = user.Role == UserRole.SystemAdmin ? null : AccessScope.GetEffectiveTeamIds(user) ?? [];
+        rows = await PendingQuery.ListAsync(teamIds, Context.RequestAborted);
+    }
+}
+@if (rows.Count > 0)
+{
+    <section id="booking-requests" class="panel">
+        <h2>Booking requests <span class="chip">@rows.Count</span></h2>
+        <p class="session-sub">Approving one time closes the candidate's other times without telling them.</p>
+        @foreach (var row in rows)
+        {
+            <div class="booking-request">
+                <div>
+                    <strong>@row.CandidateName</strong>
+                    @if (row.CallSign is not null) { <span class="mono">@row.CallSign</span> }
+                    <span class="session-sub">@row.Email · @row.TeamName · @row.Levels</span>
+                </div>
+                @foreach (var slot in row.Slots)
+                {
+                    <form method="post" asp-page="/SessionManager/BookingDecision" asp-page-handler="Approve" class="inline-form">
+                        <input type="hidden" name="requestId" value="@row.RequestId" />
+                        <input type="hidden" name="slotId" value="@slot.SlotId" />
+                        <button type="submit" class="btn-primary btn-sm">Approve @VeOps.Web.EasternTimeFormatter.Format(slot.StartUtc, "ddd MMM d, h:mm tt") ET</button>
+                    </form>
+                }
+                <form method="post" asp-page="/SessionManager/BookingDecision" asp-page-handler="Decline" class="inline-form">
+                    <input type="hidden" name="requestId" value="@row.RequestId" />
+                    <button type="submit" class="btn-secondary btn-sm">Decline request</button>
+                </form>
+            </div>
+        }
+    </section>
+}
