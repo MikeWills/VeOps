@@ -144,3 +144,34 @@ every role. The rules live in `AvailabilityService` (Core), not the page:
 
 Booking settings and per-level durations are **not** here: they are admin-only team policy and go on
 Team Settings (next).
+
+## Notifications and multi-slot requests (decided / proposed 2026-12-07)
+
+**Who is emailed when a request arrives (decided).** The **lead whose window covers the requested
+time and the Session Manager that lead operates under**, by default. Where the time is **shared**
+(several leads' windows cover it) it goes to **all of those leads** (and their managers), de-duplicated
+so nobody gets two. **The banner on every page covers everyone else** who can approve. One email per
+*request*, however many times it lists. Through the message trigger system, like the rest.
+
+**A candidate may ask for up to three different times (decided — requirement; the model below is a
+proposal).** They are alternatives for the *same* exam, so approving one means the others are no longer
+wanted. **Sending a "declined" email for the other two would be confusing**, because the candidate has
+just been approved. So:
+
+- **No per-time declines, ever.** A candidate receives at most one outcome email per request: *approved
+  for <time>*, or *declined* (only when nothing was approved).
+- **Proposed model:** one `BookingRequest` (candidate, levels, status) with up to three
+  `BookingRequestSlot` rows (start, end — each frozen at request time, each with its own length from the
+  levels). Approving picks **one slot**; the request becomes Approved, records which slot, and the others
+  are closed silently as *Superseded* — a state, not an email. **Decline** applies to the whole request
+  and is the only decline email.
+- **A slot can die on its own** (another candidate is approved into it, its window is removed, its start
+  passes). The request stays pending on its remaining slots; the approval screen shows which are still
+  open and offers only those. If none are left the request expires — one *expired* outcome, not three.
+- **The approval screen** therefore lists a request with its slots and offers "Approve this time" per
+  open slot plus "Decline request".
+- Because the data model is not merged yet, splitting slots out of `BookingRequest` is a small change to
+  PR 1 now and a migration later.
+
+**Open:** whether a candidate is emailed on *submit* ("we got your request"). Recommended, not decided:
+without it, a mistyped address is never discovered.
