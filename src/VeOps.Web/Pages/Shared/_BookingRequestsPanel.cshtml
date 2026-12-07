@@ -35,7 +35,7 @@
                     <form method="post" asp-page="/SessionManager/BookingDecision" asp-page-handler="Approve" class="inline-form">
                         <input type="hidden" name="requestId" value="@row.RequestId" />
                         <input type="hidden" name="slotId" value="@slot.SlotId" />
-                        <button type="submit" class="btn-primary btn-sm">Approve @VeOps.Web.EasternTimeFormatter.Format(slot.StartUtc, "ddd MMM d, h:mm tt") ET</button>
+                        <button type="submit" class="btn-primary btn-sm">Approve @VeOps.Web.EasternTimeFormatter.Format(slot.StartUtc, "ddd MMM d, h:mm tt")</button>
                     </form>
                 }
                 <form method="post" asp-page="/SessionManager/BookingDecision" asp-page-handler="Decline" class="inline-form">
