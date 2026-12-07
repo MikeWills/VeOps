@@ -102,8 +102,20 @@ before PR 3 (the public page) ships**, since PR 3 is the first thing that writes
 - **Every window belongs to a lead** (`AvailabilityWindow.LeadUserId`): "Lead 1 tests 11–1, Lead 2
   tests 4–6 the same day." **Anyone who can work the team may add or edit any lead's windows**, to
   keep it simple (the audit log records who changed what); the lead is whose session it is, not who
-  may edit it. That lead is also who the ExamTools session names as `teamLeadCallsign` in Phase 2, so
-  a lead without a call sign on their account cannot be put on a window that creates a session.
+  may edit it.
+- **A candidate sees one time, not a lead (decided 2026-12-07).** Where two leads' windows cover the
+  same time the picker shows a single slot, and the leads sort out between themselves who runs it
+  ("one will take over and the other will help out"). So the booking request carries **no lead at
+  submit**; a time is full when approved bookings covering it equal the number of leads whose windows
+  cover it, and the lead is recorded at approval. (My reading of the decision — the per-lead overlap
+  check above becomes this count.)
+- **`teamLeadCallsign` in Phase 2 is the Session Manager the lead operates under (decided
+  2026-12-07)**, not the lead's own call sign: for a SessionManager or TeamAdmin window owner it is
+  their own `User.CallSign`; for a TeamLead it is their manager's (`User.ManagedByUser.CallSign`).
+  `User.CallSign` is optional (a Session Manager need not be licensed for the app to work), so it can
+  be missing; Phase 2 must refuse to create a session without one and say whose call sign to add.
+  The availability page should warn when a window's resolved call sign is missing, rather than
+  discover it at approval.
   Deleting a lead's account removes their windows (their own availability, like a team membership);
   deleting someone who *decided* a booking request is refused, like every other history reference.
 
