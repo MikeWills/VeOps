@@ -30,6 +30,19 @@ public class BookingRequest
 
     public DateTime CreatedUtc { get; set; }
 
+    // One marker per email, each both the "needs sending" filter and the idempotency guard, saved
+    // right after its own send — the same shape as Candidate.RegistrationConfirmationSentUtc. Null
+    // stays null on a failed send, so the next tick retries.
+
+    /// <summary>"We got your request", to the candidate. Never set for a request already decided when the scan reached it — that candidate gets the decision, not a receipt after the fact.</summary>
+    public DateTime? ReceiptSentUtc { get; set; }
+
+    /// <summary>The notice to the lead(s) covering the offered times and their Session Manager(s).</summary>
+    public DateTime? StaffNoticeSentUtc { get; set; }
+
+    /// <summary>The approved or declined email to the candidate. Never set for Expired: nothing is sent for an expiry.</summary>
+    public DateTime? DecisionEmailSentUtc { get; set; }
+
     /// <summary>The times offered. Each one's start and end are frozen when the request is made, so a team editing its durations later never moves a booking.</summary>
     public List<BookingRequestSlot> Slots { get; } = [];
 

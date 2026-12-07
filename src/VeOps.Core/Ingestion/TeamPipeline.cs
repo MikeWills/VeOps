@@ -10,7 +10,7 @@ namespace VeOps.Core.Ingestion;
 
 /// <summary>
 /// The one definition of a team's refresh pipeline: ingest, sync the VE roster, sync exam results,
-/// schedule Zoom/Discord, generate payment links, run the CandidateRegistered rules — in that order.
+/// schedule Zoom/Discord, generate payment links, run the CandidateRegistered rules, send booking emails — in that order.
 ///
 /// <para><b>Why this exists.</b> That ordered list used to be written out three times: in the
 /// Worker's SessionIngestionJob, and twice in ManualCandidateRefreshService (team-wide and
@@ -28,6 +28,7 @@ public class TeamPipeline(
     SessionEventSchedulingService schedulingService,
     PaymentGenerationService paymentGenerationService,
     MessageRuleService messageRuleService,
+    Booking.BookingNotificationService bookingNotificationService,
     JobRunHistoryLogger jobRunHistoryLogger)
 {
     /// <summary>
@@ -76,6 +77,14 @@ public class TeamPipeline(
         var email = new MessageRuleResult();
         await RunStepAsync("RegistrationConfirmation", async ct =>
             email = await messageRuleService.RunAsync(team, [MessageTrigger.CandidateRegistered], onlySessionId, ct));
+
+        // Booking emails (#580): receipt, notice to the leads, approved/declined. Team-wide only — a
+        // session's refresh button has no business mailing about booking requests, which belong to no
+        // session yet. Not gated on ExamTools: a team can take bookings with it broken.
+        if (onlySessionId is null)
+        {
+            await RunStepAsync("BookingEmails", ct => bookingNotificationService.RunAsync(team, ct));
+        }
 
         return new TeamPipelineResult(ingestion, email, failedSteps);
 

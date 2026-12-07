@@ -216,5 +216,34 @@ separate on/off switch, and a team with no settings row uses `BookingDefaults`.
   rows. Requests whose times have all passed are hidden before the job marks them.
 - **Expiry** (`BookingExpiryJob`, hourly, per team): Pending requests whose every slot has started become Expired.
   Nobody decides an expiry, so `DecidedByUserId` stays null.
-- **Emails are PR 4b** (new-request notice to the covering lead(s) and their Session Manager(s), the candidate's
-  receipt, approved, and declined-only-when-nothing-approved). Until then nothing is sent.
+- **Emails are PR 4b**, below.
+
+## The booking emails (PR 4b)
+
+`BookingNotificationService`, a team-wide step at the end of `TeamPipeline` (so it runs on the ~5-minute ingestion
+tick, not a new job; a session-scoped refresh skips it). Three marker columns on `BookingRequest` —
+`ReceiptSentUtc`, `StaffNoticeSentUtc`, `DecisionEmailSentUtc` — are each the filter and the idempotency guard, saved
+right after their own send; a failed send leaves its marker null and is retried next tick.
+
+| Email | To | When |
+|---|---|---|
+| **We got your request** | the candidate | request is Pending and no receipt yet |
+| **New exam booking request** | each lead whose window covers an offered time, plus the Session Manager each operates under (`ManagedByUser`), one per distinct address | request is Pending |
+| **Your exam time is approved** | the candidate | Approved; names only the approved time |
+| **We are unable to schedule…** | the candidate | Declined (whole request) |
+
+- **Never "declined" after "approved":** approval closes the other times silently, so nothing is sent for them.
+- **Decided before its receipt went out** → the candidate gets the decision only; the markers are stamped without
+  sending. **Expired sends nothing** (nothing was decided and every time had passed).
+- **Nobody covers any time** (a window was removed) → the team's TeamAdmins and Session Managers are told instead.
+- **No backfill:** only requests from the last 7 days are considered, so configuring email later never mails last
+  month's requests. Unconfigured or muted email skips quietly and stamps nothing.
+- Candidate-facing mail carries the team's monitoring Bcc; the internal notice does not (same rule as every other
+  internal message).
+- **Fixed text, not team-editable.** The message-rule engine's subjects are candidates and payments with fixed
+  recipient roles; the staff notice goes to whichever leads cover the time. Editable templates would need a new
+  trigger subject type — build it if a team asks.
+- The decision email goes out on the next tick after approving (up to ~5 minutes), not instantly.
+
+**Migration `BookingEmailMarkers`** adds three nullable columns to `BookingRequests` and nothing else. Rollback is the
+pre-deploy snapshot (key ring first, then database); code rollback alone leaves harmless unused columns.

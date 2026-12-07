@@ -277,6 +277,9 @@ namespace VeOps.Core.Migrations
                     b.Property<DateTime?>("DecidedUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("DecisionEmailSentUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(254)
@@ -284,6 +287,12 @@ namespace VeOps.Core.Migrations
 
                     b.Property<int>("Levels")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ReceiptSentUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("StaffNoticeSentUtc")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
