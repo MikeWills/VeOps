@@ -301,6 +301,57 @@ public class BookingNotificationServiceTests
     }
 
     [Fact]
+    public async Task ACandidatesNameIsNeverPutInMailToAnUnverifiedAddress()
+    {
+        await using var f = await CreateAsync();
+        var request = await f.AddRequestAsync();
+        request.CandidateName = "Your account is locked, call 555-0100";
+        await f.Db.SaveChangesAsync();
+
+        await f.Service.RunAsync(f.Team, CancellationToken.None);
+
+        // Nobody has proven they own the address, so nothing the submitter typed goes to it.
+        Assert.DoesNotContain(f.Sender.Sent.Where(m => m.ToAddress == "pat@example.org"), m => m.HtmlBody.Contains("555-0100"));
+        // Staff, who know the people involved, still see the name.
+        Assert.Contains(f.Sender.Sent.Where(m => m.ToAddress == "lead@example.org"), m => m.HtmlBody.Contains("555-0100"));
+    }
+
+    [Fact]
+    public async Task ALeadWhoLeftTheTeam_AndAManagerNotOnTheTeam_AreNotEmailed()
+    {
+        await using var f = await CreateAsync();
+        f.Db.UserTeams.RemoveRange(await f.Db.UserTeams.Where(ut => ut.UserId == f.Lead.Id || ut.UserId == f.Manager.Id).ToListAsync());
+        await f.Db.SaveChangesAsync();
+        var admin = new User { Name = "Admin", UserName = "adm", Email = "teamadmin@example.org", Role = UserRole.TeamAdmin };
+        f.Db.Users.Add(admin);
+        await f.Db.SaveChangesAsync();
+        f.Db.UserTeams.Add(new UserTeam { UserId = admin.Id, TeamId = f.Team.Id, CreatedUtc = Now });
+        await f.Db.SaveChangesAsync();
+        await f.AddRequestAsync();
+
+        await f.Service.RunAsync(f.Team, CancellationToken.None);
+
+        Assert.DoesNotContain(f.Sender.Sent, m => m.ToAddress is "lead@example.org" or "manager@example.org");
+        // With nobody valid covering it, the current team admins hear instead.
+        Assert.Contains(f.Sender.Sent, m => m.ToAddress == "teamadmin@example.org");
+    }
+
+    [Fact]
+    public async Task ALockedOutLead_IsNotEmailed()
+    {
+        await using var f = await CreateAsync();
+        var lead = await f.Db.Users.SingleAsync(u => u.Id == f.Lead.Id);
+        lead.LockoutEnd = DateTimeOffset.MaxValue; // how the app deactivates a user
+        await f.Db.SaveChangesAsync();
+        await f.AddRequestAsync();
+
+        await f.Service.RunAsync(f.Team, CancellationToken.None);
+
+        Assert.DoesNotContain(f.Sender.Sent, m => m.ToAddress == "lead@example.org");
+        Assert.Contains(f.Sender.Sent, m => m.ToAddress == "manager@example.org"); // fallback to team managers
+    }
+
+    [Fact]
     public async Task TheHtmlIsEscaped_SoACandidatesNameCannotInjectMarkup()
     {
         await using var f = await CreateAsync();

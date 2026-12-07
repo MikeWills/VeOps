@@ -193,19 +193,33 @@ public class BookingNotificationService(
             .Where(w => request.Slots.Any(s => Covers(w, s, zone)))
             .Select(w => w.LeadUserId).Distinct().ToList();
 
+        // Only people who work this team today and can sign in: a lead who has since left it still
+        // has windows, and a lead's Session Manager may span several teams or none of this one.
+        // "Deactivated" is LockoutEnd == MaxValue; there is no IsActive flag (see User.IsDeactivated).
+        IQueryable<User> Active(IQueryable<User> q) => q.Where(u =>
+            u.UserTeams.Any(ut => ut.TeamId == team.Id) && (u.LockoutEnd == null || u.LockoutEnd != DateTimeOffset.MaxValue));
+
         var users = new List<(string? Email, string? ManagerEmail)>();
         if (leadIds.Count > 0)
         {
-            users.AddRange((await dbContext.Users.AsNoTracking()
-                .Where(u => leadIds.Contains(u.Id))
-                .Select(u => new { u.Email, ManagerEmail = u.ManagedByUser == null ? null : u.ManagedByUser.Email })
+            users.AddRange((await Active(dbContext.Users.AsNoTracking().Where(u => leadIds.Contains(u.Id)))
+                .Select(u => new
+                {
+                    u.Email,
+                    ManagerEmail = u.ManagedByUser != null
+                        && u.ManagedByUser.UserTeams.Any(ut => ut.TeamId == team.Id)
+                        && (u.ManagedByUser.LockoutEnd == null || u.ManagedByUser.LockoutEnd != DateTimeOffset.MaxValue)
+                        ? u.ManagedByUser.Email : null
+                })
                 .ToListAsync(cancellationToken)).Select(u => (u.Email, u.ManagerEmail)));
         }
-        else
+
+        // Nobody valid covers it — a window was removed, or every covering lead has left or is locked
+        // out — so the team's managers hear instead, and a request never reaches nobody.
+        if (users.Count == 0)
         {
-            users.AddRange((await dbContext.Users.AsNoTracking()
-                .Where(u => u.UserTeams.Any(ut => ut.TeamId == team.Id)
-                    && (u.Role == UserRole.TeamAdmin || u.Role == UserRole.SessionManager))
+            users.AddRange((await Active(dbContext.Users.AsNoTracking()
+                    .Where(u => u.Role == UserRole.TeamAdmin || u.Role == UserRole.SessionManager))
                 .Select(u => u.Email)
                 .ToListAsync(cancellationToken)).Select(e => (e, (string?)null)));
         }
@@ -239,13 +253,16 @@ public class BookingNotificationService(
         "<ul>" + string.Join("", slots.OrderBy(s => s.StartUtc)
             .Select(s => $"<li>{H(SessionTimeFormatter.ForCandidate(DateTime.SpecifyKind(s.StartUtc, DateTimeKind.Utc)))}</li>")) + "</ul>";
 
+    // The candidate-facing mail below deliberately contains nothing the submitter typed except the
+    // times, which are validated slots. Anyone can submit the public form with any address, so a free
+    // text name would let the app relay a stranger's words to a stranger's inbox.
     private static EmailMessage ToCandidate(BookingRequest request, EmailSettings settings, string subject, string body) =>
         new(request.Email, settings.FromAddress, settings.FromDisplayName, settings.ReplyToAddress, subject, body,
             BccAddress: settings.BccAddress);
 
     private EmailMessage Receipt(BookingRequest request, EmailSettings settings) =>
         ToCandidate(request, settings, "We got your request",
-            $"<p>Hello {H(request.CandidateName)},</p>" +
+            "<p>Hello,</p>" +
             "<p>We got your request for an exam time. A volunteer will review it and email you again.</p>" +
             $"<p>The times you offered:</p>{TimesList(request.Slots)}" +
             "<p>You only need to wait for one reply about the time that works. You do not need to send anything else.</p>");
@@ -256,14 +273,14 @@ public class BookingNotificationService(
         {
             var approved = request.Slots.Where(s => s.Status == BookingSlotStatus.Approved);
             return ToCandidate(request, settings, "Your exam time is approved",
-                $"<p>Hello {H(request.CandidateName)},</p>" +
+                "<p>Hello,</p>" +
                 $"<p>Good news — your exam time is approved:</p>{TimesList(approved)}" +
                 "<p>You will receive the session details and payment information separately. " +
                 "If this time no longer works, reply to this email as soon as you can.</p>");
         }
 
         return ToCandidate(request, settings, "We are unable to schedule your exam request",
-            $"<p>Hello {H(request.CandidateName)},</p>" +
+            "<p>Hello,</p>" +
             "<p>We are unable to schedule the times you requested. You are welcome to look at the booking page " +
             "again for other times.</p>");
     }

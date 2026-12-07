@@ -235,7 +235,14 @@ right after their own send; a failed send leaves its marker null and is retried 
 - **Never "declined" after "approved":** approval closes the other times silently, so nothing is sent for them.
 - **Decided before its receipt went out** → the candidate gets the decision only; the markers are stamped without
   sending. **Expired sends nothing** (nothing was decided and every time had passed).
-- **Nobody covers any time** (a window was removed) → the team's TeamAdmins and Session Managers are told instead.
+- **Staff recipients must be current:** a lead (and the lead's Session Manager) is emailed only while a member of
+  this team and not deactivated (`LockoutEnd == MaxValue`). A lead who left still has windows; a manager may belong
+  to other teams only.
+- **Nobody valid covers any time** (a window was removed, or every covering lead left or is deactivated) → the team's
+  TeamAdmins and Session Managers are told instead.
+- **No submitter-typed text goes to the candidate's address.** The form is anonymous, so the address is unverified;
+  the receipt, approved and declined emails say "Hello," and carry only the validated times. The name appears only
+  in the staff notice.
 - **No backfill:** only requests from the last 7 days are considered, so configuring email later never mails last
   month's requests. Unconfigured or muted email skips quietly and stamps nothing.
 - Candidate-facing mail carries the team's monitoring Bcc; the internal notice does not (same rule as every other
