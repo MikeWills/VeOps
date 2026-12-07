@@ -22,8 +22,8 @@ the rest go under item 4 (ARRL allows up to a year of dates). Times are Eastern.
 free text — the contact name is printed as typed, so changing it is one field. It refuses, naming what is missing,
 rather than producing a half-empty form.
 
-- The site address (item 6) says "Online exam" and the team's HamStudy sessions search
-  (`hamstudy.org/sessions/<team code>/all?includeFull=1`) — the form has no website field, so that is where the
-  link goes. **Unverified:** whether ARRL carries it into the public listing.
+- Item 6 uses the labels of ARRL's *online* form: Exam Location "Online", Address 1 "Online Exam", city/state/ZIP,
+  and **VE Team's website/page** = the team's HamStudy sessions search
+  (`hamstudy.org/sessions/<team code>/all?includeFull=1`). The text form has no website field; the online one does.
 - Items 9-14 (materials, envelopes, supplies, proposed VE team) are left as ARRL's blanks.
 - Storage is nine nullable columns on `Team` (migration `ArrlListingDetails`, additive; rollback is the pre-deploy snapshot).

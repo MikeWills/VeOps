@@ -60,8 +60,9 @@ public class ArrlSessionFormBuilderTests
         var text = ArrlSessionFormBuilder.Build(Team, [Dec15Evening]);
 
         Assert.Contains("5. SESSION SPONSOR: Mankato Area Radio Club", text);
-        Assert.Contains("Online exam", text);
-        Assert.Contains("https://hamstudy.org/sessions/MARC/all?includeFull=1", text);
+        Assert.Contains("Exam Location: Online", text);
+        Assert.Contains("Exam Site Address 1: Online Exam", text);
+        Assert.Contains("VE Team's website/page: https://hamstudy.org/sessions/MARC/all?includeFull=1", text);
         Assert.Contains("Mankato", text);
         Assert.Contains("56001-9999", text);
         Assert.Contains("NAME: Mike Wills", text);

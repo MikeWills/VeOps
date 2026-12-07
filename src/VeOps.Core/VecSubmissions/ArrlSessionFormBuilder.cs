@@ -18,6 +18,9 @@ public record ArrlListingDetails(
 /// which ARRL says may hold "up to a years worth of exam dates". Times are local (Eastern), the zone a
 /// person would write down — never UTC.</para>
 ///
+/// <para>Item 6 uses the labels of ARRL's online form (which, unlike the text form, has a separate
+/// "VE Team's website/page" box) so it can be typed across field for field.</para>
+///
 /// <para>Items 9–14 (materials, envelopes, supplies, proposed VE team) are not filled: a remote team
 /// stocks nothing, and they are left as ARRL's blanks rather than guessed.</para>
 /// </summary>
@@ -73,10 +76,11 @@ public static class ArrlSessionFormBuilder
         f.AppendLine();
         f.AppendLine($"5. SESSION SPONSOR: {d.Sponsor}");
         f.AppendLine();
-        f.AppendLine("6. ADDRESS OF TEST SITE:");
-        f.AppendLine("   Online exam (Zoom). Candidates register at:");
-        f.AppendLine($"   {d.SessionsUrl}");
-        f.AppendLine($"   {cityLine}");
+        f.AppendLine("6. LOCATION AND ADDRESS OF EXAM SITE:");
+        f.AppendLine("   Exam Location: Online");
+        f.AppendLine("   Exam Site Address 1: Online Exam");
+        f.AppendLine($"   City: {d.City}    State: {d.State}    ZIP: {d.Zip}    Country: United States");
+        f.AppendLine($"   VE Team's website/page: {d.SessionsUrl}");
         f.AppendLine();
         f.AppendLine("7. VE TEAM CONTACT PERSON:");
         f.AppendLine($"NAME: {d.ContactName}    CALL SIGN (if any): {d.ContactCallSign}");
