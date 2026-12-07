@@ -275,6 +275,56 @@ public class IndexModel(
             TableExport.FileName("Sessions", today, "csv"));
     }
 
+    /// <summary>
+    /// ARRL's session registration form, filled in for the sessions matching the current filters (#590).
+    /// Needs exactly one team in view — the form carries that team's sponsor and contact — and refuses,
+    /// saying which settings are missing, rather than producing a half-empty form. Cancelled sessions
+    /// are left out: ARRL should not list a session that is not happening.
+    /// </summary>
+    public async Task<IActionResult> OnGetArrlFormAsync()
+    {
+        ResolveFilterState();
+
+        var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
+        var rows = await ApplyFilters(accessScope.Scope(dbContext.Sessions, user, TeamId), now, out _)
+            .Where(s => s.Status != SessionStatus.Cancelled && s.ScheduledStartUtc > now)
+            .Select(s => new { s.TeamId, s.ScheduledStartUtc })
+            .ToListAsync(HttpContext.RequestAborted);
+
+        var teamIds = rows.Select(r => r.TeamId).Distinct().ToList();
+        if (teamIds.Count != 1)
+        {
+            TempData["ErrorMessage"] = teamIds.Count == 0
+                ? "No upcoming sessions match the current filters, so there is nothing to put on the ARRL form."
+                : "The ARRL form is for one team. Pick a team in the filter first.";
+            return Redirect(BuildPageUrl(PageNumber));
+        }
+
+        var team = await dbContext.Teams.AsNoTracking().FirstAsync(t => t.Id == teamIds[0], HttpContext.RequestAborted);
+        var details = new ArrlListingDetails(
+            team.ArrlListingSponsor, team.ArrlListingContactName, team.ArrlListingContactCallSign,
+            team.ArrlListingContactPhone, team.ArrlListingContactEmail,
+            team.ArrlListingCity, team.ArrlListingState, team.ArrlListingZip, team.ArrlListingWalkInsAccepted,
+            $"https://hamstudy.org/sessions/{Uri.EscapeDataString(team.ExamToolsTeamCode ?? string.Empty)}/all?includeFull=1");
+
+        var missing = ArrlSessionFormBuilder.MissingSettings(details);
+        if (missing.Count > 0 || string.IsNullOrWhiteSpace(team.ExamToolsTeamCode))
+        {
+            var parts = missing.Concat(string.IsNullOrWhiteSpace(team.ExamToolsTeamCode) ? ["ExamTools team code"] : []);
+            TempData["ErrorMessage"] = $"Fill in the ARRL session listing section of Team Settings first (missing: {string.Join(", ", parts)}).";
+            return Redirect(BuildPageUrl(PageNumber));
+        }
+
+        var text = ArrlSessionFormBuilder.Build(details, rows.Select(r => r.ScheduledStartUtc));
+        var today = DateOnly.FromDateTime(UlsSchedule.ToEasternDate(now));
+        return File(System.Text.Encoding.UTF8.GetBytes(text.Replace("\n", "\r\n")), "text/plain; charset=utf-8",
+            TableExport.FileName("ARRL session form", today, "txt"));
+    }
+
+    public string BuildArrlFormUrl() => $"{BuildPageUrl(1)}&handler=ArrlForm";
+
     /// <summary>Link to <see cref="OnGetExportAsync"/> carrying the current filters (page and size are ignored by it).</summary>
     public string BuildExportUrl() => $"{BuildPageUrl(1)}&handler=Export";
 

@@ -1,4 +1,4 @@
-﻿namespace VeOps.Core.Entities;
+namespace VeOps.Core.Entities;
 
 /// <summary>
 /// Not in the original shared data model — added as a multi-team foundation. A Team is the group
@@ -266,6 +266,19 @@ public class Team
     /// has. Optional — blank is a complete configuration, not an unfinished one.</para>
     /// </summary>
     public string? ArrlSubmissionNamePostfix { get; set; }
+
+    // ── ARRL session listing (#590) ── standing answers on ARRL's session registration form, which is
+    // what produces the public listing. Free text on purpose: the contact name in particular is whatever
+    // ARRL will print, and may change (a nickname in place of a legal name).
+    public string? ArrlListingSponsor { get; set; }
+    public string? ArrlListingContactName { get; set; }
+    public string? ArrlListingContactCallSign { get; set; }
+    public string? ArrlListingContactPhone { get; set; }
+    public string? ArrlListingContactEmail { get; set; }
+    public string? ArrlListingCity { get; set; }
+    public string? ArrlListingState { get; set; }
+    public string? ArrlListingZip { get; set; }
+    public bool ArrlListingWalkInsAccepted { get; set; }
 
     /// <summary>Whether the form's email address is the session lead's or one fixed team address. Null means nobody has chosen, which is <b>not</b> the same as choosing the lead.</summary>
     public ArrlSubmissionEmailSource? ArrlSubmissionEmailSource { get; set; }

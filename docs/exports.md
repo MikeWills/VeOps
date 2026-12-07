@@ -13,4 +13,17 @@
   stored, so it is not included.
 - CSV cells go through `CsvExport.Field` (spreadsheet-formula neutralised, UTF-8 BOM for Excel).
 
-Not built: the ARRL session registration form (#590). See the issue for which of its fields can be filled.
+## ARRL session registration form (#590)
+
+**Sessions → ARRL form** downloads ARRL's text form filled in for the *upcoming, non-cancelled* sessions matching
+the current filters, for **one team** (it carries that team's sponsor and contact). The earliest session is item 1;
+the rest go under item 4 (ARRL allows up to a year of dates). Times are Eastern. Standing answers live in
+**Team Settings → ARRL session listing** (sponsor, contact name/call/phone/email, city/state/ZIP, walk-ins) as
+free text — the contact name is printed as typed, so changing it is one field. It refuses, naming what is missing,
+rather than producing a half-empty form.
+
+- The site address (item 6) says "Online exam" and the team's HamStudy sessions search
+  (`hamstudy.org/sessions/<team code>/all?includeFull=1`) — the form has no website field, so that is where the
+  link goes. **Unverified:** whether ARRL carries it into the public listing.
+- Items 9-14 (materials, envelopes, supplies, proposed VE team) are left as ARRL's blanks.
+- Storage is nine nullable columns on `Team` (migration `ArrlListingDetails`, additive; rollback is the pre-deploy snapshot).

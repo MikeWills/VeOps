@@ -1,4 +1,4 @@
-﻿using VeOps.Core.Discord;
+using VeOps.Core.Discord;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VeOps.Core.Data;
@@ -331,6 +331,33 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
     /// "never filled in" and "deliberately empty" cannot drift apart in the database. Both are
     /// legitimately blank: MARC files with an empty postfix and empty Notes.</para>
     /// </summary>
+    /// <summary>Saves the standing answers for the ARRL session registration form (#590). Everything is optional free text; trimmed, length-capped, blank stored as null.</summary>
+    public async Task<TeamActionResult> UpdateArrlListingAsync(
+        int teamId, ArrlListingInput input, int userId, CancellationToken cancellationToken)
+    {
+        var team = await dbContext.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancellationToken);
+        if (team is null)
+        {
+            return TeamActionResult.NotFound;
+        }
+
+        string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : (v.Trim().Length > 200 ? v.Trim()[..200] : v.Trim());
+        team.ArrlListingSponsor = Clean(input.Sponsor);
+        team.ArrlListingContactName = Clean(input.ContactName);
+        team.ArrlListingContactCallSign = Clean(input.ContactCallSign)?.ToUpperInvariant();
+        team.ArrlListingContactPhone = Clean(input.ContactPhone);
+        team.ArrlListingContactEmail = Clean(input.ContactEmail);
+        team.ArrlListingCity = Clean(input.City);
+        team.ArrlListingState = Clean(input.State);
+        team.ArrlListingZip = Clean(input.Zip);
+        team.ArrlListingWalkInsAccepted = input.WalkInsAccepted;
+
+        dbContext.AddAuditLog(userId, "TeamArrlListingUpdated", nameof(Team), teamId,
+            "ARRL session listing details updated.", timeProvider.GetUtcNow().UtcDateTime, teamId: teamId);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TeamActionResult.Success;
+    }
+
     public async Task<TeamActionResult> UpdateArrlSubmissionAsync(
         int teamId, string? namePostfix, ArrlSubmissionEmailSource emailSource, string? email,
         string? location, ArrlPaymentMethod paymentMethod, string? note, int userId, CancellationToken cancellationToken)
@@ -649,3 +676,8 @@ public enum TeamActionResult
     /// <summary>An ARRL submission email source of TeamAddress was chosen with no address to go with it (#197).</summary>
     ArrlSubmissionEmailRequired
 }
+
+/// <summary>The ARRL session-registration answers a team keeps (#590).</summary>
+public record ArrlListingInput(
+    string? Sponsor, string? ContactName, string? ContactCallSign, string? ContactPhone, string? ContactEmail,
+    string? City, string? State, string? Zip, bool WalkInsAccepted);
