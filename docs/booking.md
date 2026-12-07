@@ -254,3 +254,20 @@ right after their own send; a failed send leaves its marker null and is retried 
 
 **Migration `BookingEmailMarkers`** adds three nullable columns to `BookingRequests` and nothing else. Rollback is the
 pre-deploy snapshot (key ring first, then database); code rollback alone leaves harmless unused columns.
+
+## The settings screen (PR 5)
+
+**Team Settings → Candidate booking** (TeamAdmin and up, same authorization as the rest of that page): lead time
+(0 minutes to 7 days), start times every 5–120 minutes in multiples of 5, days ahead (1–180), the availability time
+zone, and each level's length (5–240 minutes). Validated in `TeamSettingsService.UpdateBookingSettingsAsync`, not on
+the page, because these values drive an anonymous public page: a zero step would loop, an unknown zone would throw on
+every load, an enormous lead time would silently close booking. It also shows the team's public address,
+`/Book/<ExamTools team code>`.
+
+- A team that never saves anything reads back the defaults; no row is needed and none is created by viewing.
+- A level's length is stored only when it differs from the default, and the row is removed when set back, so a team
+  that never customised a length keeps following the defaults.
+- **Booking is open when the team has upcoming availability windows**, not when a settings row exists — saving
+  settings does not open or close booking.
+- The candidate emails always render times as Eastern/Pacific (`SessionTimeFormatter`), whatever zone the team's
+  windows use; the zone setting affects only how availability windows and the public page's times are read and shown.
