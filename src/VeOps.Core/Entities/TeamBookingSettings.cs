@@ -4,7 +4,8 @@ namespace VeOps.Core.Entities;
 
 /// <summary>
 /// A team's candidate-booking rules (#580). One row per team, keyed by <see cref="TeamId"/>; a team
-/// with no row has booking off, which is the same as having no <see cref="AvailabilityWindow"/>s.
+/// with no row uses the defaults in <c>BookingDefaults</c>. Whether booking is <i>open</i> is not
+/// decided here: a team takes bookings when it has upcoming <see cref="AvailabilityWindow"/>s.
 /// See <c>docs/booking.md</c>.
 /// </summary>
 public class TeamBookingSettings

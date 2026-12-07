@@ -99,19 +99,25 @@ public class BookingModelSqliteTests
             CandidateName = "Pat Example",
             Email = "pat@example.org",
             Levels = ExamLevels.Technician | ExamLevels.General,
-            StartUtc = start,
-            EndUtc = start.AddMinutes(60),
-            CreatedUtc = start.AddDays(-2)
+            CreatedUtc = start.AddDays(-2),
+            Slots =
+            {
+                new BookingRequestSlot { StartUtc = start, EndUtc = start.AddMinutes(60) },
+                new BookingRequestSlot { StartUtc = start.AddDays(1), EndUtc = start.AddDays(1).AddMinutes(60) }
+            }
         });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var request = await db.BookingRequests.SingleAsync();
+        var request = await db.BookingRequests.Include(r => r.Slots).SingleAsync();
 
         Assert.Equal(BookingStatus.Pending, request.Status);
         Assert.Equal(ExamLevels.Technician | ExamLevels.General, request.Levels);
-        Assert.Equal(start, request.StartUtc);
-        Assert.Equal(start.AddMinutes(60), request.EndUtc);
+        Assert.Equal(2, request.Slots.Count);
+        var first = request.Slots.OrderBy(s => s.StartUtc).First();
+        Assert.Equal(start, first.StartUtc);
+        Assert.Equal(start.AddMinutes(60), first.EndUtc);
+        Assert.Equal(BookingSlotStatus.Open, first.Status);
         Assert.Null(request.CallSign);
         Assert.Null(request.DecidedByUserId);
     }
@@ -128,7 +134,11 @@ public class BookingModelSqliteTests
         db.Users.Add(lead);
         await db.SaveChangesAsync();
         db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, LeadUserId = lead.Id, Date = new DateOnly(2026, 12, 15), StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(12, 0) });
-        db.BookingRequests.Add(new BookingRequest { TeamId = team.Id, CandidateName = "A", Email = "a@example.org", Levels = ExamLevels.Extra, StartUtc = start, EndUtc = start.AddMinutes(45), CreatedUtc = start });
+        db.BookingRequests.Add(new BookingRequest
+        {
+            TeamId = team.Id, CandidateName = "A", Email = "a@example.org", Levels = ExamLevels.Extra, CreatedUtc = start,
+            Slots = { new BookingRequestSlot { StartUtc = start, EndUtc = start.AddMinutes(45) } }
+        });
         await db.SaveChangesAsync();
 
         db.Teams.Remove(team);
@@ -138,6 +148,32 @@ public class BookingModelSqliteTests
         Assert.Empty(await db.TeamBookingDurations.ToListAsync());
         Assert.Empty(await db.AvailabilityWindows.ToListAsync());
         Assert.Empty(await db.BookingRequests.ToListAsync());
+        Assert.Empty(await db.BookingRequestSlots.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ARequestHasAtMostOneApprovedSlot_EnforcedByTheDatabase()
+    {
+        var (connection, db, team) = await CreateAsync();
+        await using var _ = connection;
+        var start = new DateTime(2026, 12, 15, 23, 0, 0, DateTimeKind.Utc);
+        var request = new BookingRequest
+        {
+            TeamId = team.Id, CandidateName = "A", Email = "a@example.org", Levels = ExamLevels.Technician, CreatedUtc = start,
+            Slots =
+            {
+                new BookingRequestSlot { StartUtc = start, EndUtc = start.AddMinutes(30), Status = BookingSlotStatus.Approved },
+                new BookingRequestSlot { StartUtc = start.AddDays(1), EndUtc = start.AddDays(1).AddMinutes(30), Status = BookingSlotStatus.Superseded },
+                new BookingRequestSlot { StartUtc = start.AddDays(2), EndUtc = start.AddDays(2).AddMinutes(30), Status = BookingSlotStatus.Superseded }
+            }
+        };
+        db.BookingRequests.Add(request);
+        await db.SaveChangesAsync();
+
+        // Superseded slots may repeat; a second Approved one may not.
+        request.Slots.First(s => s.Status == BookingSlotStatus.Superseded).Status = BookingSlotStatus.Approved;
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
 }
 

@@ -45,6 +45,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IDataProtectio
     public DbSet<TeamBookingDuration> TeamBookingDurations => Set<TeamBookingDuration>();
     public DbSet<AvailabilityWindow> AvailabilityWindows => Set<AvailabilityWindow>();
     public DbSet<BookingRequest> BookingRequests => Set<BookingRequest>();
+    public DbSet<BookingRequestSlot> BookingRequestSlots => Set<BookingRequestSlot>();
 
     /// <summary>Stored FCC application timelines (#195) — written only when the ULS lookup reports something different.</summary>
     public DbSet<CandidateUlsHistoryEntry> CandidateUlsHistoryEntries => Set<CandidateUlsHistoryEntry>();

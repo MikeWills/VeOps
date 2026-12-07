@@ -176,7 +176,8 @@ public class UserDeleteSqliteTests : IDisposable
         Db.BookingRequests.Add(new BookingRequest
         {
             TeamId = team.Id, CandidateName = "Pat", Email = "pat@example.org", Levels = ExamLevels.Technician,
-            StartUtc = Now, EndUtc = Now.AddMinutes(30), CreatedUtc = Now,
+            CreatedUtc = Now,
+            Slots = { new BookingRequestSlot { StartUtc = Now, EndUtc = Now.AddMinutes(30), Status = BookingSlotStatus.Approved } },
             Status = BookingStatus.Approved, DecidedByUserId = lead.Id, DecidedUtc = Now
         });
         await Db.SaveChangesAsync();

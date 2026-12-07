@@ -43,13 +43,27 @@ public class BookingRequestConfiguration : IEntityTypeConfiguration<BookingReque
 {
     public void Configure(EntityTypeBuilder<BookingRequest> b)
     {
-        // Deliberately NOT unique on (TeamId, StartUtc): booking lengths vary, so two bookings can
-        // overlap without sharing a start. Overlap is checked in a transaction at approval.
-        b.HasIndex(r => new { r.TeamId, r.Status, r.StartUtc });
+        b.HasIndex(r => new { r.TeamId, r.Status });
         b.HasOne(r => r.Team).WithMany().HasForeignKey(r => r.TeamId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(r => r.DecidedByUser).WithMany().HasForeignKey(r => r.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.Property(r => r.CandidateName).HasMaxLength(200).IsRequired();
         b.Property(r => r.CallSign).HasMaxLength(16);
         b.Property(r => r.Email).HasMaxLength(254).IsRequired();
+    }
+}
+
+public class BookingRequestSlotConfiguration : IEntityTypeConfiguration<BookingRequestSlot>
+{
+    public void Configure(EntityTypeBuilder<BookingRequestSlot> b)
+    {
+        b.HasOne(s => s.BookingRequest).WithMany(r => r.Slots).HasForeignKey(s => s.BookingRequestId).OnDelete(DeleteBehavior.Cascade);
+
+        // Deliberately NOT unique on start: lengths vary, so two bookings can overlap without sharing
+        // a start. Overlap is checked in a transaction at approval. The index is for that range query.
+        b.HasIndex(s => new { s.StartUtc, s.EndUtc });
+
+        // The one rule the schema can state outright: a request is approved into exactly one time.
+        // A filtered unique index, so any number of Superseded/Open slots remain legal.
+        b.HasIndex(s => s.BookingRequestId).IsUnique().HasFilter($"\"Status\" = {(int)BookingSlotStatus.Approved}");
     }
 }

@@ -69,10 +69,10 @@ that change how this is built:
 
 ## Data model and its migration (PR 1)
 
-Four tables, all a team's own and all cascading with it (and named in `TeamDeletionService`, which
+Five tables (four a team's own, plus `BookingRequestSlots` under a request), all cascading with their owner (and named in `TeamDeletionService`, which
 `TeamDeletionCoverageTests` enforces): `TeamBookingSettings` (one row per team, keyed by `TeamId`),
 `TeamBookingDurations` (unique on team + level), `AvailabilityWindows` (not unique — several per
-date), `BookingRequests` (not unique on team + start, because lengths vary). `ExamLevels` is a flags
+date), `BookingRequests` (candidate, levels, status) with up to three `BookingRequestSlots` (start/end frozen per offered time; **at most one Approved slot per request, enforced by a filtered unique index**; not unique on start, because lengths vary). `ExamLevels` is a flags
 enum, deliberately not `LicenseClass`, which is a candidate's *result*.
 
 - **Availability is wall-clock in the team's zone.** `AvailabilityWindow` stores a local date and
@@ -82,11 +82,11 @@ enum, deliberately not `LicenseClass`, which is a candidate's *result*.
 - **Defaults** (`BookingDefaults`): lead time 60 min, increment 30 min, 30 days ahead, lengths
   30 / 30 / 45. The 60 / 30 / 30 are placeholders to be edited per team on the settings screen.
 
-**Migration `BookingDataModel` — rollback path.** Purely additive: it creates the four tables and
+**Migration `BookingDataModel` — rollback path.** Purely additive: it creates the five tables and
 their indexes and touches nothing that exists. Code rollback needs nothing; the new tables are simply
 unused. To undo the schema as well, restore the pre-deploy snapshot (key ring first, then database), or
 on a database nobody has booked against, `dotnet ef migrations remove` before it ships /
-`DROP TABLE` the four tables. Nothing writes to them until PR 3 (the public page).
+`DROP TABLE` the five tables. Nothing writes to them until PR 3 (the public page).
 
 **Retention (decided 2026-12-07).** Booking data is kept exactly as long as candidate PII: the
 deployment-wide `SystemSettings.PiiRetentionWindowDays`, and like `PiiPurgeService` it does nothing
