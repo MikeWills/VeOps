@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Entities;
@@ -39,6 +39,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IDataProtectio
 
     /// <summary>Sessions ingestion is currently refusing for want of configuration (#440) — a statement about the present, swept each run.</summary>
     public DbSet<SkippedSession> SkippedSessions => Set<SkippedSession>();
+
+    // Candidate self-booking (#580) — see docs/booking.md.
+    public DbSet<TeamBookingSettings> TeamBookingSettings => Set<TeamBookingSettings>();
+    public DbSet<TeamBookingDuration> TeamBookingDurations => Set<TeamBookingDuration>();
+    public DbSet<AvailabilityWindow> AvailabilityWindows => Set<AvailabilityWindow>();
+    public DbSet<BookingRequest> BookingRequests => Set<BookingRequest>();
 
     /// <summary>Stored FCC application timelines (#195) — written only when the ULS lookup reports something different.</summary>
     public DbSet<CandidateUlsHistoryEntry> CandidateUlsHistoryEntries => Set<CandidateUlsHistoryEntry>();

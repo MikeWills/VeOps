@@ -65,3 +65,28 @@ that change how this is built:
    sessions, one create per date, through Phase 2's create path. Not the same as Phase 1's optional
    "repeat this window for N weeks", which only copies availability rows. Open: where the rule
    lives, how far ahead to create, what happens to generated sessions when the rule changes.
+
+## Data model and its migration (PR 1)
+
+Four tables, all a team's own and all cascading with it (and named in `TeamDeletionService`, which
+`TeamDeletionCoverageTests` enforces): `TeamBookingSettings` (one row per team, keyed by `TeamId`),
+`TeamBookingDurations` (unique on team + level), `AvailabilityWindows` (not unique — several per
+date), `BookingRequests` (not unique on team + start, because lengths vary). `ExamLevels` is a flags
+enum, deliberately not `LicenseClass`, which is a candidate's *result*.
+
+- **Availability is wall-clock in the team's zone.** `AvailabilityWindow` stores a local date and
+  times; `TeamBookingSettings.TimeZoneId` (default `America/New_York`) says which zone. A booking
+  converts to UTC when it is frozen onto a request. Not in the original agreed design, which said
+  only "date, start time, end time" — a window needs a zone to mean anything.
+- **Defaults** (`BookingDefaults`): lead time 60 min, increment 30 min, 30 days ahead, lengths
+  30 / 30 / 45. The 60 / 30 / 30 are placeholders to be edited per team on the settings screen.
+
+**Migration `BookingDataModel` — rollback path.** Purely additive: it creates the four tables and
+their indexes and touches nothing that exists. Code rollback needs nothing; the new tables are simply
+unused. To undo the schema as well, restore the pre-deploy snapshot (key ring first, then database), or
+on a database nobody has booked against, `dotnet ef migrations remove` before it ships /
+`DROP TABLE` the four tables. Nothing writes to them until PR 3 (the public page).
+
+**Open before PR 3 ships: retention of `BookingRequests` PII** (name, email, call sign — people who
+may never become candidates). The PII purge job must cover it, and the rule for a request that was
+declined, expired or never approved needs deciding. Tracked on #580.
