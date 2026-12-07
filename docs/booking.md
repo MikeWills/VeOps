@@ -194,3 +194,11 @@ separate on/off switch, and a team with no settings row uses `BookingDefaults`.
   `PiiRetentionWindowDays` ago, and availability windows once their date is that old. No-op while the window is
   unset. The privacy page says so.
 - Not here yet: approval screen, banner, emails, expiry job (PR 4) and the ExamTools write (Phase 2).
+
+## Decisions confirmed (2026-12-07)
+
+- **Multi-slot requests are the model**: up to three offered times, one approved. Approving one supersedes the
+  rest silently; a decline email goes out only when nothing was approved.
+- **Candidate receipt email**: every submitted request sends a "We got your request" email to the candidate,
+  immediately, listing the times they offered. It is separate from the approved/declined emails and goes out once
+  per request, not per slot. Built in PR 4 with the other booking emails, as a message trigger.
