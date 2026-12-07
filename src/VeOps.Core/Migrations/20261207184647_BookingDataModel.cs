@@ -51,8 +51,6 @@ namespace VeOps.Core.Migrations
                     CallSign = table.Column<string>(type: "TEXT", maxLength: 16, nullable: true),
                     Email = table.Column<string>(type: "TEXT", maxLength: 254, nullable: false),
                     Levels = table.Column<int>(type: "INTEGER", nullable: false),
-                    StartUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    EndUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
                     Status = table.Column<int>(type: "INTEGER", nullable: false),
                     CreatedUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
                     DecidedByUserId = table.Column<int>(type: "INTEGER", nullable: true),
@@ -117,6 +115,28 @@ namespace VeOps.Core.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "BookingRequestSlots",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    BookingRequestId = table.Column<int>(type: "INTEGER", nullable: false),
+                    StartUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    EndUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    Status = table.Column<int>(type: "INTEGER", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_BookingRequestSlots", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_BookingRequestSlots_BookingRequests_BookingRequestId",
+                        column: x => x.BookingRequestId,
+                        principalTable: "BookingRequests",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_AvailabilityWindows_LeadUserId",
                 table: "AvailabilityWindows",
@@ -133,9 +153,21 @@ namespace VeOps.Core.Migrations
                 column: "DecidedByUserId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_BookingRequests_TeamId_Status_StartUtc",
+                name: "IX_BookingRequests_TeamId_Status",
                 table: "BookingRequests",
-                columns: new[] { "TeamId", "Status", "StartUtc" });
+                columns: new[] { "TeamId", "Status" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_BookingRequestSlots_BookingRequestId",
+                table: "BookingRequestSlots",
+                column: "BookingRequestId",
+                unique: true,
+                filter: "\"Status\" = 1");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_BookingRequestSlots_StartUtc_EndUtc",
+                table: "BookingRequestSlots",
+                columns: new[] { "StartUtc", "EndUtc" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_TeamBookingDurations_TeamId_Level",
@@ -151,13 +183,16 @@ namespace VeOps.Core.Migrations
                 name: "AvailabilityWindows");
 
             migrationBuilder.DropTable(
-                name: "BookingRequests");
+                name: "BookingRequestSlots");
 
             migrationBuilder.DropTable(
                 name: "TeamBookingDurations");
 
             migrationBuilder.DropTable(
                 name: "TeamBookingSettings");
+
+            migrationBuilder.DropTable(
+                name: "BookingRequests");
         }
     }
 }
