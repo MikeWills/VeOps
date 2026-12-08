@@ -293,6 +293,60 @@ else
             </form>
         }
 
+        @if (Model.BookingSettings is not null)
+        {
+            <div class="section-head" style="margin-top:28px;"><h2>In-person locations</h2></div>
+            <p class="session-sub">
+                Places this team tests in person. They are chosen from the locations already saved in ExamTools for this team,
+                not typed in here. Pick one for a block of hours on the <a asp-page="/SessionManager/Availability" asp-route-teamId="@Model.TeamId">Availability</a> page;
+                candidates then see whether a time is online or in person, and the ExamTools session is created at that place.
+            </p>
+            @if (Model.SavedLocations.Count == 0)
+            {
+                <p class="session-sub">No locations saved. Every time is online.</p>
+            }
+            @foreach (var location in Model.SavedLocations)
+            {
+                <form method="post" asp-page-handler="RemoveLocation" class="inline-form">
+                    <input type="hidden" name="TeamId" value="@Model.TeamId" />
+                    <input type="hidden" name="locationId" value="@location.Id" />
+                    <span>@location.Describe()</span>
+                    <button type="submit" class="icon-action" title="Remove this location" aria-label="Remove this location"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                </form>
+            }
+            @if (Model.OfferedLocations is { } offered)
+            {
+                @if (offered.Problem is not null)
+                {
+                    <p class="session-sub">@offered.Problem</p>
+                }
+                else if (offered.Locations!.Count == 0)
+                {
+                    <p class="session-sub">ExamTools has no other in-person locations for this team. Add one in ExamTools first.</p>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="SaveLocation">
+                        <input type="hidden" name="TeamId" value="@Model.TeamId" />
+                        <div class="field" style="max-width:420px;">
+                            <label for="examToolsLocationId">Location in ExamTools</label>
+                            <select id="examToolsLocationId" name="examToolsLocationId" required>
+                                @foreach (var found in offered.Locations!)
+                                {
+                                    <option value="@found.Id">@found.AddrName — @found.Addr, @found.City, @found.State</option>
+                                }
+                            </select>
+                        </div>
+                        <button type="submit" class="btn-primary btn-sm" style="margin-top:8px;">Save location</button>
+                    </form>
+                }
+            }
+            else
+            {
+                <p class="session-sub"><a asp-page="/Admin/TeamSettings" asp-route-teamId="@Model.TeamId" asp-route-findLocations="true">Find locations in ExamTools</a></p>
+            }
+        }
+
         @if (Model.BookingSettings is { } scheduleZone)
         {
             <div class="section-head" style="margin-top:28px;"><h2>Recurring sessions</h2></div>

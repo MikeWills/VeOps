@@ -37,6 +37,15 @@ public class BookingDecisionModel(
         return RedirectToPage("/SessionManager/Index");
     }
 
+    public async Task<IActionResult> OnPostCancelAsync(int requestId)
+    {
+        var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        var result = await decisions.CancelAsync(user, requestId, HttpContext.RequestAborted);
+
+        Report(result.Outcome);
+        return RedirectToPage("/SessionManager/Index");
+    }
+
     private void Report(BookingDecisionOutcome outcome)
     {
         if (outcome == BookingDecisionOutcome.Approved)
@@ -47,6 +56,12 @@ public class BookingDecisionModel(
         {
             TempData["StatusMessage"] = "Request declined.";
         }
+        else if (outcome == BookingDecisionOutcome.Cancelled)
+        {
+            // The candidate is not emailed, so say what is left for the person cancelling to do.
+            TempData["StatusMessage"] = "Booking cancelled and the time is open again. Tell the candidate yourself; they are not emailed. "
+                + "The ExamTools session is removed on the next refresh unless a candidate has registered for it.";
+        }
         else
         {
             TempData["ErrorMessage"] = outcome switch
@@ -54,6 +69,7 @@ public class BookingDecisionModel(
                 BookingDecisionOutcome.SlotUnavailable =>
                     "That time can no longer be given: its availability changed, someone else holds it, or it is too close to now.",
                 BookingDecisionOutcome.NotPending => "That request was already decided.",
+                BookingDecisionOutcome.NotApproved => "Only an approved booking can be cancelled; that one is not approved (or was already cancelled).",
                 BookingDecisionOutcome.Forbidden => "You cannot decide requests for that team.",
                 _ => "That request could not be found."
             };

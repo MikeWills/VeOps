@@ -1,13 +1,13 @@
 namespace VeOps.Core.Booking;
 
-/// <summary>One lead's open hours on one date, wall-clock in the team's zone.</summary>
-public record BookingWindow(int LeadUserId, DateOnly Date, TimeOnly Start, TimeOnly End);
+/// <summary>One lead's open hours on one date, wall-clock in the team's zone. <paramref name="LocationId"/> is the saved place (#575); null is online.</summary>
+public record BookingWindow(int LeadUserId, DateOnly Date, TimeOnly Start, TimeOnly End, int? LocationId = null);
 
 /// <summary>An approved booking, in UTC. Only Approved ones count against capacity — a Pending request holds nothing.</summary>
-public record BookingInterval(DateTime StartUtc, DateTime EndUtc);
+public record BookingInterval(DateTime StartUtc, DateTime EndUtc, int? LocationId = null);
 
-/// <summary>One time a candidate can pick, in UTC.</summary>
-public record BookableSlot(DateTime StartUtc, DateTime EndUtc);
+/// <summary>One time a candidate can pick, in UTC, at a place (null is online).</summary>
+public record BookableSlot(DateTime StartUtc, DateTime EndUtc, int? LocationId = null);
 
 /// <summary>
 /// Which start times a candidate is offered (#580). Pure: everything it needs is passed in, so every
@@ -24,6 +24,10 @@ public record BookableSlot(DateTime StartUtc, DateTime EndUtc);
 /// it</b>: one lead takes one candidate at a time, two leads covering the same time can take two.
 /// Where leads share a time the candidate sees one slot and the leads sort out who runs it.</item>
 /// </list>
+///
+/// <para><b>Place splits a time.</b> Online and in-person at one start (or two different saved places)
+/// are different choices for the candidate, and a booking only fills its own place: a lead online
+/// cannot also take the in-person candidate. Leads at the same place still share one choice.</para>
 ///
 /// <para>Window times are wall-clock, so the same "6:30 PM" is 23:30 UTC in winter and 22:30 in
 /// summer. A time that does not exist (the spring-forward gap) is skipped; an ambiguous one (the
@@ -46,9 +50,9 @@ public static class SlotCalculator
         var length = TimeSpan.FromMinutes(lengthMinutes);
         var step = TimeSpan.FromMinutes(incrementMinutes);
 
-        // Start time -> the leads whose window covers a whole block starting then. A set, so a lead
-        // with two touching windows is still one lead.
-        var leadsByStart = new Dictionary<DateTime, HashSet<int>>();
+        // (Start time, place) -> the leads whose window covers a whole block starting then. A set, so a
+        // lead with two touching windows is still one lead.
+        var leadsByStart = new Dictionary<(DateTime Start, int? Location), HashSet<int>>();
 
         foreach (var window in windows)
         {
@@ -80,9 +84,9 @@ public static class SlotCalculator
                     continue;
                 }
 
-                if (!leadsByStart.TryGetValue(startUtc, out var leads))
+                if (!leadsByStart.TryGetValue((startUtc, window.LocationId), out var leads))
                 {
-                    leadsByStart[startUtc] = leads = [];
+                    leadsByStart[(startUtc, window.LocationId)] = leads = [];
                 }
 
                 leads.Add(window.LeadUserId);
@@ -90,13 +94,13 @@ public static class SlotCalculator
         }
 
         return [.. leadsByStart
-            .OrderBy(pair => pair.Key)
+            .OrderBy(pair => pair.Key.Start).ThenBy(pair => pair.Key.Location ?? 0)
             .Where(pair =>
             {
-                var endUtc = pair.Key + length;
-                var overlapping = approved.Count(a => a.StartUtc < endUtc && a.EndUtc > pair.Key);
+                var endUtc = pair.Key.Start + length;
+                var overlapping = approved.Count(a => a.LocationId == pair.Key.Location && a.StartUtc < endUtc && a.EndUtc > pair.Key.Start);
                 return overlapping < pair.Value.Count;
             })
-            .Select(pair => new BookableSlot(pair.Key, pair.Key + length))];
+            .Select(pair => new BookableSlot(pair.Key.Start, pair.Key.Start + length, pair.Key.Location))];
     }
 }

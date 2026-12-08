@@ -223,8 +223,8 @@ constraint in CLAUDE.md).
 ```
 
 - `duration` is **seconds**. `start_date` is a UTC instant; the form's date and time are in `time_zone`.
-- **`online_session` is the remote / in-person flag** (#575). In-person presumably fills the address,
-  `location` and `geoPoint` fields; not captured.
+- **`online_session` is the remote / in-person flag** (#575). In-person fills `address`, `city`/`state`/`zip`,
+  `geoPoint` and `teamLoc` — see the mapping from a saved location below (read from live data 2026-12-08).
 - `teamLoc` is a saved location picked from the team's own list (an "Online" entry exists for remote).
   The team ObjectId and `teamLoc` come from `GET /api/teams/team`.
 - The new session reads back from `GET /api/veUser/sessions/{from}/{to}?group=all` with `state: "pend"`.
@@ -262,6 +262,12 @@ sign-up page for the same session is `{host}/{session _id}`; that is the page ca
   (headings, an image, links), a few thousand characters. `description` is also present and was empty.
 - The stored definition adds server bookkeeping that a create must not send: `created`, `modified`, `owner`,
   `ownerDoc`, `teamDoc`, `instanceDoc`, `id`, `__v`.
+- **Saved location → session fields (read-only, 2026-12-08).** A location has `_id`, `type`, `team`, `addrName`, `city`,
+  `state`, `zip`, `addr`, `location` (a GeoJSON point) and sometimes `gmapsAddrString`. An in-person session carries
+  `address = addr`, `geoPoint = location`, `city`/`state`/`zip` copied, `teamLoc = _id`, `online_session = false`;
+  `formattedAddr` was absent or empty on every real session read, so it is not sent. An online session may carry a bare
+  or full `teamLoc` with no `address`/`geoPoint`. `DELETE /api/veUser/addEditSession/{defId}` returning 404 means the
+  session is already gone; a 403 with an ExamTools message is a refusal.
 - A team's saved locations: `GET /api/teams/{teamObjectId}/locations` — each has `type` (`bare` for a remote
   location named for a person's call sign or a place, `full` for a physical address), `addrName`, `city`, `state`,
   `zip`. The team's object id is `team` on each entry of `GET /api/teams/team`. A session created before saved

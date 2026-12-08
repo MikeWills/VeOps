@@ -48,6 +48,11 @@ public class UserDeleteCoverageTests
         // Not a blocker: a lead's availability is their own configuration and cascades with the
         // account, like UserTeam (#580).
         "AvailabilityWindow.LeadUserId",
+
+        // Not a blocker: ON DELETE SET NULL. A booking slot only records who was to run it; with the
+        // lead gone, BookedSessionCreationService resolves one again from the windows (or refuses with
+        // a note), so nothing is lost and a deleted account never blocks on a past booking.
+        "BookingRequestSlot.LeadUserId",
         "AuditLog.UserId",
         "UserTeam.UserId",
 

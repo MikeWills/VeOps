@@ -44,6 +44,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IDataProtectio
     public DbSet<TeamBookingSettings> TeamBookingSettings => Set<TeamBookingSettings>();
     public DbSet<TeamBookingDuration> TeamBookingDurations => Set<TeamBookingDuration>();
     public DbSet<AvailabilityWindow> AvailabilityWindows => Set<AvailabilityWindow>();
+    public DbSet<TeamLocation> TeamLocations => Set<TeamLocation>();
     public DbSet<BookingRequest> BookingRequests => Set<BookingRequest>();
     public DbSet<BookingRequestSlot> BookingRequestSlots => Set<BookingRequestSlot>();
 

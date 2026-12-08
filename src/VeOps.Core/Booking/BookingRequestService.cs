@@ -19,8 +19,13 @@ public enum BookingSubmitOutcome
     TooManyPending
 }
 
+/// <param name="LocationByStart">
+/// The saved place (#575) the candidate chose for each start; a start with no entry is online. Never
+/// trusted: a place is only accepted when a window of this team offers it at that start.
+/// </param>
 public record BookingSubmission(
-    int TeamId, string Name, string Email, string? CallSign, ExamLevels Levels, IReadOnlyList<DateTime> SlotStartsUtc);
+    int TeamId, string Name, string Email, string? CallSign, ExamLevels Levels, IReadOnlyList<DateTime> SlotStartsUtc,
+    IReadOnlyDictionary<DateTime, int?>? LocationByStart = null);
 
 public record BookingSubmitResult(BookingSubmitOutcome Outcome, int? RequestId = null);
 
@@ -87,8 +92,10 @@ public class BookingRequestService(AppDbContext dbContext, BookingSlotService sl
         }
 
         var bookable = await slotService.GetSlotsAsync(submission.TeamId, submission.Levels, cancellationToken);
-        var byStart = bookable.ToDictionary(s => s.StartUtc);
-        if (starts.Any(s => !byStart.ContainsKey(s)))
+        var byStart = bookable.ToDictionary(s => (s.StartUtc, s.LocationId));
+        int? LocationFor(DateTime start) =>
+            submission.LocationByStart is not null && submission.LocationByStart.TryGetValue(start, out var id) ? id : null;
+        if (starts.Any(s => !byStart.ContainsKey((s, LocationFor(s)))))
         {
             return new BookingSubmitResult(BookingSubmitOutcome.SlotUnavailable);
         }
@@ -106,7 +113,8 @@ public class BookingRequestService(AppDbContext dbContext, BookingSlotService sl
         foreach (var start in starts)
         {
             // Frozen here: a team editing its durations later must not move a request already made.
-            request.Slots.Add(new BookingRequestSlot { StartUtc = start, EndUtc = byStart[start].EndUtc });
+            var location = LocationFor(start);
+            request.Slots.Add(new BookingRequestSlot { StartUtc = start, EndUtc = byStart[(start, location)].EndUtc, TeamLocationId = location });
         }
 
         dbContext.BookingRequests.Add(request);

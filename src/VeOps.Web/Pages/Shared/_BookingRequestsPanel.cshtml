@@ -10,11 +10,13 @@
     // Same user the layout already loaded — see CurrentUserLoader.GetCachedUserWithManagerAsync.
     var user = await UserManager.GetCachedUserWithManagerAsync(DbContext, Context, User);
     IReadOnlyList<PendingBookingRow> rows = [];
+    IReadOnlyList<ApprovedBookingRow> approved = [];
     if (user is not null)
     {
         // null = every team, and only a SystemAdmin gets it — see SessionAccessScope.
         var teamIds = user.Role == UserRole.SystemAdmin ? null : AccessScope.GetEffectiveTeamIds(user) ?? [];
         rows = await PendingQuery.ListAsync(teamIds, Context.RequestAborted);
+        approved = await PendingQuery.ListApprovedAsync(teamIds, Context.RequestAborted);
     }
 }
 @if (rows.Count > 0)
@@ -35,12 +37,41 @@
                     <form method="post" asp-page="/SessionManager/BookingDecision" asp-page-handler="Approve" class="inline-form">
                         <input type="hidden" name="requestId" value="@row.RequestId" />
                         <input type="hidden" name="slotId" value="@slot.SlotId" />
-                        <button type="submit" class="btn-primary btn-sm">Approve @VeOps.Web.EasternTimeFormatter.Format(slot.StartUtc, "ddd MMM d, h:mm tt")</button>
+                        <button type="submit" class="btn-primary btn-sm">Approve @VeOps.Web.EasternTimeFormatter.Format(slot.StartUtc, "ddd MMM d, h:mm tt")@(slot.LocationName is null ? "" : " · in person: " + slot.LocationName)</button>
                     </form>
                 }
                 <form method="post" asp-page="/SessionManager/BookingDecision" asp-page-handler="Decline" class="inline-form">
                     <input type="hidden" name="requestId" value="@row.RequestId" />
                     <button type="submit" class="btn-secondary btn-sm">Decline request</button>
+                </form>
+            </div>
+        }
+    </section>
+}
+@if (approved.Count > 0)
+{
+    <section id="approved-bookings" class="panel">
+        <h2>Approved bookings <span class="chip">@approved.Count</span></h2>
+        <p class="session-sub">Cancelling opens the time again. The candidate is not emailed, so tell them yourself.</p>
+        @foreach (var row in approved)
+        {
+            <div class="booking-request">
+                <div>
+                    <strong>@row.CandidateName</strong>
+                    @if (row.CallSign is not null) { <span class="mono">@row.CallSign</span> }
+                    <span class="session-sub">
+                        @VeOps.Web.EasternTimeFormatter.Format(row.StartUtc, "ddd MMM d, h:mm tt") · @row.TeamName ·
+                        @(row.LocationName is null ? "Online" : "In person: " + row.LocationName)
+                        @if (row.LeadName is not null) { <text> · Lead: @row.LeadName</text> }
+                    </span>
+                    @if (row.SessionNote is not null)
+                    {
+                        <span class="mismatch-tag">@row.SessionNote</span>
+                    }
+                </div>
+                <form method="post" asp-page="/SessionManager/BookingDecision" asp-page-handler="Cancel" class="inline-form">
+                    <input type="hidden" name="requestId" value="@row.RequestId" />
+                    <button type="submit" class="btn-secondary btn-sm">Cancel booking</button>
                 </form>
             </div>
         }

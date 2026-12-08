@@ -36,6 +36,19 @@ public class AvailabilityWindowConfiguration : IEntityTypeConfiguration<Availabi
         // meaningless once the account is gone, and refusing to delete a lead over next month's
         // open hours would be a reason nobody could act on.
         b.HasOne(w => w.LeadUser).WithMany().HasForeignKey(w => w.LeadUserId).OnDelete(DeleteBehavior.Cascade);
+        // Restrict: a location in use is refused at the service with a plain message, never quietly turned into "online".
+        b.HasOne(w => w.TeamLocation).WithMany().HasForeignKey(w => w.TeamLocationId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class TeamLocationConfiguration : IEntityTypeConfiguration<TeamLocation>
+{
+    public void Configure(EntityTypeBuilder<TeamLocation> b)
+    {
+        b.HasIndex(l => new { l.TeamId, l.ExamToolsLocationId }).IsUnique();
+        b.HasOne(l => l.Team).WithMany().HasForeignKey(l => l.TeamId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(l => l.ExamToolsLocationId).HasMaxLength(64).IsRequired();
+        b.Property(l => l.Name).HasMaxLength(200).IsRequired();
     }
 }
 
@@ -65,5 +78,11 @@ public class BookingRequestSlotConfiguration : IEntityTypeConfiguration<BookingR
         // The one rule the schema can state outright: a request is approved into exactly one time.
         // A filtered unique index, so any number of Superseded/Open slots remain legal.
         b.HasIndex(s => s.BookingRequestId).IsUnique().HasFilter($"\"Status\" = {(int)BookingSlotStatus.Approved}");
+
+        // SetNull: the lead's account going away must not take a booking with it (their windows cascade; the booking is the candidate's).
+        b.HasOne(s => s.LeadUser).WithMany().HasForeignKey(s => s.LeadUserId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne(s => s.TeamLocation).WithMany().HasForeignKey(s => s.TeamLocationId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(s => s.ExamToolsSessionAdopted).HasDefaultValue(false);
+        b.Property(s => s.SessionNote).HasMaxLength(500);
     }
 }

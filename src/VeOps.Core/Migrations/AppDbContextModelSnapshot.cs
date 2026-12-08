@@ -244,9 +244,14 @@ namespace VeOps.Core.Migrations
                     b.Property<int>("TeamId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("TeamLocationId")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("LeadUserId");
+
+                    b.HasIndex("TeamLocationId");
 
                     b.HasIndex("TeamId", "Date");
 
@@ -321,7 +326,22 @@ namespace VeOps.Core.Migrations
                     b.Property<DateTime>("EndUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("ExamToolsSessionAdopted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("ExamToolsSessionClosedOutUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("ExamToolsSessionCreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LeadUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SessionNote")
+                        .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("StartUtc")
@@ -330,11 +350,18 @@ namespace VeOps.Core.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("TeamLocationId")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BookingRequestId")
                         .IsUnique()
                         .HasFilter("\"Status\" = 1");
+
+                    b.HasIndex("LeadUserId");
+
+                    b.HasIndex("TeamLocationId");
 
                     b.HasIndex("StartUtc", "EndUtc");
 
@@ -1610,6 +1637,48 @@ namespace VeOps.Core.Migrations
                     b.ToTable("TeamBookingSettings");
                 });
 
+            modelBuilder.Entity("VeOps.Core.Entities.TeamLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("City")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExamToolsLocationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GeoPointJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Zip")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId", "ExamToolsLocationId")
+                        .IsUnique();
+
+                    b.ToTable("TeamLocations");
+                });
+
             modelBuilder.Entity("VeOps.Core.Entities.UnmatchedSquarePayment", b =>
                 {
                     b.Property<int>("Id")
@@ -2298,9 +2367,16 @@ namespace VeOps.Core.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("VeOps.Core.Entities.TeamLocation", "TeamLocation")
+                        .WithMany()
+                        .HasForeignKey("TeamLocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("LeadUser");
 
                     b.Navigation("Team");
+
+                    b.Navigation("TeamLocation");
                 });
 
             modelBuilder.Entity("VeOps.Core.Entities.BookingRequest", b =>
@@ -2329,7 +2405,21 @@ namespace VeOps.Core.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("VeOps.Core.Entities.User", "LeadUser")
+                        .WithMany()
+                        .HasForeignKey("LeadUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("VeOps.Core.Entities.TeamLocation", "TeamLocation")
+                        .WithMany()
+                        .HasForeignKey("TeamLocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("BookingRequest");
+
+                    b.Navigation("LeadUser");
+
+                    b.Navigation("TeamLocation");
                 });
 
             modelBuilder.Entity("VeOps.Core.Entities.Candidate", b =>
@@ -2651,6 +2741,17 @@ namespace VeOps.Core.Migrations
                 });
 
             modelBuilder.Entity("VeOps.Core.Entities.TeamBookingSettings", b =>
+                {
+                    b.HasOne("VeOps.Core.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("VeOps.Core.Entities.TeamLocation", b =>
                 {
                     b.HasOne("VeOps.Core.Entities.Team", "Team")
                         .WithMany()
