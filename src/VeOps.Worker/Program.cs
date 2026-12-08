@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using VeOps.Core;
@@ -130,6 +130,7 @@ builder.Services.AddSingleton<TeamIntegrationState>();
 builder.Services.AddScoped<PaymentGenerationService>();
 builder.Services.AddScoped<SquarePaymentLinkPurgeService>();
 builder.Services.AddScoped<RefundStatusService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingExpiryService>();
 
 // No EmailOptions to Configure<> anymore — SmtpHost/Port/Username/Password/UseStartTls all live on
 // Team now (multi-team, see docs/multi-team.md).
@@ -198,6 +199,7 @@ builder.Services.AddHostedService<LicenseWatchJob>();
 builder.Services.AddHostedService<PaymentReminderJob>();
 builder.Services.AddHostedService<SquareLinkPurgeJob>();
 builder.Services.AddHostedService<RefundStatusJob>();
+builder.Services.AddHostedService<BookingExpiryJob>();
 builder.Services.AddHostedService<PiiPurgeJob>();
 builder.Services.AddHostedService<HistoricalImportJob>();
 builder.Services.AddHostedService<ReconciliationJob>();

@@ -9,6 +9,7 @@
 @inject AppDbContext DbContext
 @inject SessionAccessScope AccessScope
 @inject NavBadgeCountCache NavBadgeCounts
+@inject VeOps.Core.Booking.BookingPendingQuery BookingPending
 @inject IAntiforgery Antiforgery
 @{
     // One load per request, shared with the page handler that already did this — see
@@ -35,6 +36,9 @@
     var badges = currentUser is null
         ? new NavBadgeCounts(0, 0, 0, 0, 0)
         : await NavBadgeCounts.GetAsync(effectiveTeamIds, Context.RequestAborted);
+
+    // Candidates waiting on a decision, for the banner below. Same team scope as the badges.
+    var pendingBookings = currentUser is null ? 0 : await BookingPending.CountAsync(effectiveTeamIds, Context.RequestAborted);
 
     var roleLabel = currentUser?.Role switch
     {
@@ -341,6 +345,15 @@
     <partial name="_IngestionHealthBanner" model="currentUser?.Role" />
     @* Admin accounts without a second factor (#356). The partial decides whether to render. *@
     <partial name="_TwoFactorSuggestionBanner" model="currentUser" />
+
+    @if (pendingBookings > 0)
+    {
+        <div class="vesm-alert info">
+            <i class="bi bi-calendar-check" aria-hidden="true"></i>
+            @pendingBookings booking @(pendingBookings == 1 ? "request is" : "requests are") waiting.
+            <a asp-page="/SessionManager/Index" asp-fragment="booking-requests">Review</a>
+        </div>
+    }
 
     <main class="@mainClass">
         @if (TempData["StatusMessage"] is string statusMessage)

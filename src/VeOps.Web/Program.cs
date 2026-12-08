@@ -150,6 +150,8 @@ builder.Services.AddScoped<VolunteerExaminerImportService>();
 builder.Services.AddScoped<VeOps.Core.Booking.AvailabilityService>();
 builder.Services.AddScoped<VeOps.Core.Booking.BookingSlotService>();
 builder.Services.AddScoped<VeOps.Core.Booking.BookingRequestService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingDecisionService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingPendingQuery>();
 builder.Services.AddScoped<VeSelfServiceLinkService>();
 builder.Services.AddScoped<VeEmailChangeService>();
 builder.Services.AddScoped<VeSessionInvitationService>();

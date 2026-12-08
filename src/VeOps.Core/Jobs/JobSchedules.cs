@@ -1,4 +1,4 @@
-﻿namespace VeOps.Core.Jobs;
+namespace VeOps.Core.Jobs;
 
 /// <summary>
 /// How a background job decides when to run. Two genuinely different shapes, and the difference is
@@ -102,6 +102,7 @@ public static class JobSchedules
     public const string SquareLinkPurge = "SquareLinkPurge";
     public const string RefundStatus = "RefundStatus";
     public const string PiiPurge = "PiiPurge";
+    public const string BookingExpiry = "BookingExpiry";
     public const string UlsWatcher = "UlsWatcher";
     public const string LicenseWatch = "LicenseWatch";
     public const string VeLicenseWatch = "VeLicenseWatch";
@@ -197,6 +198,16 @@ public static class JobSchedules
             "Follows submitted Square refunds to a final outcome, and re-sends any whose original call never came back.",
             JobCadenceKind.IntervalFromWorkerStart,
             "Jobs:RefundStatusIntervalHours",
+            DefaultIntervalHours: 1,
+            TickIntervalSeconds: 3600),
+
+        // Hourly: a request whose times have all passed should leave the approval list soon, not
+        // tomorrow. One indexed query per team, returning nothing whenever no request is pending.
+        new(BookingExpiry,
+            "Booking request expiry",
+            "Marks booking requests as expired once every time the candidate offered has passed.",
+            JobCadenceKind.IntervalFromWorkerStart,
+            "Jobs:BookingExpiryIntervalHours",
             DefaultIntervalHours: 1,
             TickIntervalSeconds: 3600),
 
