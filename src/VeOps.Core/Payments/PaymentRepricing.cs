@@ -35,6 +35,31 @@ public static class PaymentRepricing
     }
 }
 
+public enum RegenerateOutcome
+{
+    /// <summary>A new link exists for the payment's current amount.</summary>
+    Success,
+
+    /// <summary>
+    /// The payment is ready for a link but Square would not issue one right now. The scan-based link
+    /// pass retries on its next run, because the purge stamp that hid the payment from it is gone.
+    /// </summary>
+    LinkFailed,
+
+    NotFound,
+
+    /// <summary>Only an unpaid payment can be given a link.</summary>
+    NotUnpaid,
+
+    /// <summary>A live link already exists. A second one for the same fee is how a candidate pays twice.</summary>
+    AlreadyHasLink,
+
+    /// <summary>The session was cancelled, and nothing is ever minted for a cancelled session.</summary>
+    SessionNotActive,
+
+    SquareNotConfigured
+}
+
 public enum RepriceOutcome
 {
     /// <summary>Old link deleted, amount changed, new link issued.</summary>

@@ -143,6 +143,18 @@ public static class ActionOutcomes
         _ => new(false, "Payment not found.")
     };
 
+    /// <summary>Asking for a new link on an unpaid payment that has none (typically after the stale-link cleanup removed it). Success points at Resend confirmation, since the candidate was never sent this link.</summary>
+    public static ActionOutcome RegenerateLink(RegenerateOutcome outcome) => outcome switch
+    {
+        RegenerateOutcome.Success => new(true, "A new payment link was made. Use Resend confirmation to send it to the candidate."),
+        RegenerateOutcome.LinkFailed => new(false, "Square would not make the link just now. It will try again on the next automatic check; Resend confirmation after that."),
+        RegenerateOutcome.AlreadyHasLink => new(false, "This payment already has a working link, so no new one was made."),
+        RegenerateOutcome.NotUnpaid => new(false, "Only an unpaid payment can be given a link."),
+        RegenerateOutcome.SessionNotActive => new(false, "This session was cancelled, so no payment link is made for it."),
+        RegenerateOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team. Nothing was changed."),
+        _ => new(false, "Payment not found.")
+    };
+
     /// <summary>Waiving an unpaid payment (a veteran, or anyone the team does not charge). Says what happens to the candidate's link, because the email they already hold still carries it.</summary>
     public static ActionOutcome WaiveFee(WaiveOutcome outcome) => outcome switch
     {

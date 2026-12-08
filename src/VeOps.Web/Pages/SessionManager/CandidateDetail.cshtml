@@ -266,6 +266,13 @@
                                     <button type="submit" class="item" title="The session's fee is now @payment.RepriceTargetLine. Replaces this payment's link; the candidate then needs the new one (Resend confirmation).">Reprice to @payment.RepriceTargetLine</button>
                                 </form>
                             }
+                            @if (payment.CanRegenerateLink)
+                            {
+                                <form method="post" asp-page-handler="RegenerateLink">
+                                    <input type="hidden" name="paymentId" value="@payment.Id" />
+                                    <button type="submit" class="item" title="This payment has no working link. Makes a new one; then use Resend confirmation to send it.">Regenerate link</button>
+                                </form>
+                            }
                             @if (payment.CanWaive)
                             {
                                 <button type="button" class="item" data-open-modal="waiveFeeModal-@payment.Id">Waive fee…</button>

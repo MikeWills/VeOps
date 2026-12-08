@@ -154,6 +154,21 @@ public class CandidateDetailModel(
     }
 
     /// <summary>
+    /// Makes a new Square link for an unpaid payment that has none. Core refuses while any link exists,
+    /// so this cannot produce a second live link for the same fee.
+    /// </summary>
+    public async Task<IActionResult> OnPostRegenerateLinkAsync(int paymentId)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+        if (!await PaymentBelongsToCandidateAsync(paymentId)) return Forbid();
+
+        Apply(ActionOutcomes.RegenerateLink(
+            await paymentGenerationService.RegenerateLinkAsync(paymentId, auth.Value.User.Id, CancellationToken.None)));
+        return RedirectToPage(new { id = Id });
+    }
+
+    /// <summary>
     /// Marks an unpaid payment as owing nothing — a veteran, or anyone else the team does not charge.
     /// A reason is required and goes in the audit log only: it is deliberately not stored on the
     /// candidate, since "veteran" is sensitive and a waiver with no recorded reason is just a payment
@@ -332,7 +347,7 @@ public class CandidateDetailModel(
             Tested: candidate.Tested,
             HasFelonyDisclosure: isWithdrawn ? null : candidate.HasFelonyDisclosure,
             Payments: candidate.Payments.OrderByDescending(p => p.CreatedUtc)
-                .Select(p => ToPaymentRow(p, candidate.Session.FeeConfiguration, timeProvider.GetUtcNow().UtcDateTime)).ToList(),
+                .Select(p => ToPaymentRow(p, candidate.Session.FeeConfiguration, candidate.Session.Status == SessionStatus.Active, timeProvider.GetUtcNow().UtcDateTime)).ToList(),
             EmailHistory: CandidateEmailHistoryFormatter.Build(candidate, ruleSends),
             OtherAttempts: otherAttempts,
             CanResendConfirmation: can.CanResendConfirmation,
@@ -351,7 +366,7 @@ public class CandidateDetailModel(
     private static string? FormatUtcOrNull(DateTime? value) =>
         EasternTimeFormatter.Format(value, "M/d/yyyy h:mm tt");
 
-    private static PaymentRow ToPaymentRow(Payment payment, FeeConfiguration sessionFee, DateTime nowUtc)
+    private static PaymentRow ToPaymentRow(Payment payment, FeeConfiguration sessionFee, bool sessionActive, DateTime nowUtc)
     {
         var repriceTarget = PaymentRepricing.TargetAmount(payment, sessionFee);
         var (chipClass, chipLabel) = SessionChips.Payment(payment.Status);
@@ -388,7 +403,11 @@ public class CandidateDetailModel(
             [.. payment.Refunds.OrderByDescending(r => r.RequestedUtc).Select(ToRefundRow)],
             repriceTarget is not null,
             repriceTarget is { } t ? Usd.Format(t) : null,
-            payment.Status == PaymentStatus.Unpaid);
+            payment.Status == PaymentStatus.Unpaid,
+            // Reprice already makes a link when it runs, so offering both would be two buttons for one
+            // outcome. Re-decided in Core, which also refuses while any link exists.
+            payment.Status == PaymentStatus.Unpaid && repriceTarget is null && sessionActive
+                && payment.PaymentLinkUrl is null && payment.SquarePaymentLinkId is null);
     }
 
     /// <summary>
@@ -499,7 +518,9 @@ public class CandidateDetailModel(
         /// <summary>What Reprice would change it to, for the confirmation line. Null when CanReprice is false.</summary>
         string? RepriceTargetLine,
         /// <summary>Unpaid, so the fee can still be waived. Re-decided in Core (<see cref="PaymentWaiverService"/>).</summary>
-        bool CanWaive);
+        bool CanWaive,
+        /// <summary>Unpaid with no link, so a new one can be requested. Re-decided in Core.</summary>
+        bool CanRegenerateLink);
 
     /// <param name="FailureDetail">Square's reason, shown only on a rejected or failed refund.</param>
     public record RefundRow(

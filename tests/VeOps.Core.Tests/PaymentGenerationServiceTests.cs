@@ -753,4 +753,195 @@ public class PaymentGenerationServiceTests
         var outcome = await CreateService(dbContext, new FakeSquareClient()).RepriceUnpaidPaymentAsync(999, 7, CancellationToken.None);
         Assert.Equal(RepriceOutcome.NotFound, outcome);
     }
+
+    // ---- A payment whose link the stale-link cleanup already removed ---------------------------------
+    // The cleanup deletes the link on any unpaid payment older than Team.PurgeUnpaidLinkDays and stamps
+    // SquareLinkPurgedUtc, and the link pass then skips a stamped payment on purpose. Two things follow
+    // for a person who deliberately asks for a new link: the stamp has to go, and the clock the cleanup
+    // reads (CreatedUtc) has to restart, or the next cleanup deletes the fresh link too.
+
+    private static async Task<Payment> SeedPurgedPaymentAsync(AppDbContext dbContext, Candidate candidate, decimal amount = 15m)
+    {
+        var payment = new Payment
+        {
+            CandidateId = candidate.Id,
+            Reason = PaymentReason.InitialExam,
+            Amount = amount,
+            Status = PaymentStatus.Unpaid,
+            SquareLinkPurgedUtc = Now.AddDays(-5),
+            CreatedUtc = Now.AddDays(-90)
+        };
+        dbContext.Payments.Add(payment);
+        await dbContext.SaveChangesAsync();
+        return payment;
+    }
+
+    private static SquarePaymentLinkPurgeService CreatePurgeService(AppDbContext dbContext, ISquareClient square) =>
+        new(dbContext, square, new FixedTimeProvider(Now), new TeamIntegrationState(NullLogger<TeamIntegrationState>.Instance),
+            NullLogger<SquarePaymentLinkPurgeService>.Instance);
+
+    [Fact]
+    public async Task Reprice_OfAPaymentWhoseLinkWasPurged_MakesALinkAndTheNextCleanupLeavesItAlone()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        await MoveSessionToFeeAsync(dbContext, candidate, examFee: 5m);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RepriceOutcome.Success, outcome);
+        var saved = dbContext.Payments.Single();
+        Assert.NotNull(saved.PaymentLinkUrl);
+        Assert.Null(saved.SquareLinkPurgedUtc);
+        Assert.Equal(Now, saved.CreatedUtc);
+
+        await CreatePurgeService(dbContext, square).RunAsync(team, CancellationToken.None);
+
+        Assert.Empty(square.DeletedPaymentLinkIds);
+        Assert.NotNull(dbContext.Payments.Single().PaymentLinkUrl);
+    }
+
+    [Fact]
+    public async Task Reprice_OfAPurgedPayment_WhenTheNewLinkFails_LeavesItForTheNextPollToMint()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        await MoveSessionToFeeAsync(dbContext, candidate, examFee: 5m);
+        var square = new FakeSquareClient { ThrowOnNextCall = new HttpRequestException("Square is down") };
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, 7, CancellationToken.None);
+
+        // The stamp is what hid this payment from the poll, so the promise "the next poll retries" is
+        // only true once the stamp is gone.
+        Assert.Equal(RepriceOutcome.LinkPending, outcome);
+        Assert.Null(dbContext.Payments.Single().SquareLinkPurgedUtc);
+        var run = await CreateService(dbContext, new FakeSquareClient()).RunAsync(team, CancellationToken.None);
+        Assert.Equal(1, run.LinksGenerated);
+    }
+
+    [Fact]
+    public async Task Regenerate_PurgedPayment_MakesALinkClearsTheStampAndRestartsTheCleanupClock()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate, amount: 5m);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RegenerateOutcome.Success, outcome);
+        var call = Assert.Single(square.Calls);
+        Assert.Equal(5m, call.AmountUsd);
+        var saved = dbContext.Payments.Single();
+        Assert.NotNull(saved.PaymentLinkUrl);
+        Assert.NotNull(saved.SquarePaymentLinkId);
+        Assert.Null(saved.SquareLinkPurgedUtc);
+        Assert.Equal(Now, saved.CreatedUtc);
+        var audit = Assert.Single(dbContext.AuditLogs, a => a.Action == "PaymentLinkRegenerated");
+        Assert.Equal(7, audit.UserId);
+        Assert.NotNull(audit.TeamId);
+        // CreatedUtc was moved, so the audit entry is where the original date survives.
+        Assert.Contains(Now.AddDays(-90).ToString("yyyy-MM-dd"), audit.Details);
+
+        await CreatePurgeService(dbContext, square).RunAsync(team, CancellationToken.None);
+        Assert.Empty(square.DeletedPaymentLinkIds);
+    }
+
+    [Fact]
+    public async Task Regenerate_PaymentThatStillHasALink_IsRefusedAndTouchesNothing()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedLinkedPaymentAsync(dbContext, candidate);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        // A second live link for the same fee is how a candidate pays twice.
+        Assert.Equal(RegenerateOutcome.AlreadyHasLink, outcome);
+        Assert.Empty(square.Calls);
+        Assert.Equal("link-old", dbContext.Payments.Single().SquarePaymentLinkId);
+    }
+
+    [Theory]
+    [InlineData(PaymentStatus.Paid)]
+    [InlineData(PaymentStatus.NotApplicable)]
+    public async Task Regenerate_AnythingButAnUnpaidPayment_IsRefused(PaymentStatus status)
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        payment.Status = status;
+        await dbContext.SaveChangesAsync();
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RegenerateOutcome.NotUnpaid, outcome);
+        Assert.Empty(square.Calls);
+    }
+
+    [Fact]
+    public async Task Regenerate_WhenSquareIsNotConfigured_ChangesNothing()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext, squareConfigured: false);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RegenerateOutcome.SquareNotConfigured, outcome);
+        Assert.Empty(square.Calls);
+        Assert.NotNull(dbContext.Payments.Single().SquareLinkPurgedUtc);
+    }
+
+    [Fact]
+    public async Task Regenerate_ForACancelledSession_IsRefused()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team, sessionStatus: SessionStatus.Cancelled);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RegenerateOutcome.SessionNotActive, outcome);
+        Assert.Empty(square.Calls);
+    }
+
+    [Fact]
+    public async Task Regenerate_WhenSquareFails_ReportsItAndLeavesTheNextPollToRetry()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        var square = new FakeSquareClient { ThrowOnNextCall = new HttpRequestException("Square is down") };
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RegenerateOutcome.LinkFailed, outcome);
+        Assert.Null(dbContext.Payments.Single().SquareLinkPurgedUtc);
+        var run = await CreateService(dbContext, new FakeSquareClient()).RunAsync(team, CancellationToken.None);
+        Assert.Equal(1, run.LinksGenerated);
+    }
+
+    [Fact]
+    public async Task Regenerate_UnknownPayment_IsNotFound()
+    {
+        await using var dbContext = CreateContext();
+        var outcome = await CreateService(dbContext, new FakeSquareClient()).RegenerateLinkAsync(999, 7, CancellationToken.None);
+        Assert.Equal(RegenerateOutcome.NotFound, outcome);
+    }
 }
