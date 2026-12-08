@@ -241,6 +241,194 @@ public class PaymentGenerationService(
         return payment;
     }
 
+    /// <summary>
+    /// Moves one <b>unpaid</b> payment onto its session's current fee: deletes the old Square link,
+    /// sets the amount, and issues a new link — the youth-rate confirmation's pattern, driven by a
+    /// person instead of by the candidate. Built for a VEC switch, where a candidate who registered
+    /// before the change is holding an unpaid link at the old VEC's amount (docs/vec-change.md).
+    ///
+    /// <para><b>Nothing moves unless the old link can be removed.</b> A payment with a link needs
+    /// Square reachable first; otherwise the amount here would say $5 while the candidate's live link
+    /// still charges $15. Once the old link is gone the change is committed even if the new link
+    /// fails — <see cref="RunAsync"/>'s link pass picks the payment up on the next poll because
+    /// <c>PaymentLinkUrl</c> is null again — and the caller is told, since the candidate has no
+    /// working link in the meantime and the confirmation email that carried the old one is now dead.
+    /// Sending them the new link is the existing Resend confirmation action.</para>
+    /// </summary>
+    public async Task<RepriceOutcome> RepriceUnpaidPaymentAsync(int paymentId, int userId, CancellationToken cancellationToken)
+    {
+        var payment = await dbContext.Payments
+            .Include(p => p.Candidate).ThenInclude(c => c.Session).ThenInclude(s => s.FeeConfiguration)
+            .Include(p => p.Candidate).ThenInclude(c => c.Session).ThenInclude(s => s.Team)
+            .FirstOrDefaultAsync(p => p.Id == paymentId, cancellationToken);
+        if (payment is null)
+        {
+            return RepriceOutcome.NotFound;
+        }
+
+        if (payment.Status != PaymentStatus.Unpaid)
+        {
+            return RepriceOutcome.NotUnpaid;
+        }
+
+        var session = payment.Candidate.Session;
+        if (PaymentRepricing.TargetAmount(payment, session.FeeConfiguration) is not { } target)
+        {
+            return RepriceOutcome.AlreadyCurrent;
+        }
+
+        var team = session.Team;
+        var squareUsable = integrationState.ShouldCall(team, TeamIntegration.Square, "repricing a payment link")
+                           && team.IsSquareConfigured;
+        var hasLiveLink = payment.SquarePaymentLinkId is not null || payment.PaymentLinkUrl is not null;
+        if (hasLiveLink && !squareUsable)
+        {
+            return RepriceOutcome.SquareNotConfigured;
+        }
+
+        var oldAmount = payment.Amount;
+        var originalCreated = RestartLinkLifetime(payment, timeProvider.GetUtcNow().UtcDateTime);
+        if (hasLiveLink)
+        {
+            if (payment.SquarePaymentLinkId is not null)
+            {
+                try
+                {
+                    await squareClient.DeletePaymentLinkAsync(team.ToSquareCredentials(), payment.SquarePaymentLinkId, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    // Best-effort, as in the youth-rate switch: an orphaned old-rate link left live in
+                    // Square is a manually cleanable inconvenience, not a reason to leave the
+                    // candidate on the wrong amount.
+                    logger.LogWarning(ex, "Failed to delete old Square payment link {SquarePaymentLinkId} for Payment {PaymentId} while repricing — continuing",
+                        payment.SquarePaymentLinkId, payment.Id);
+                }
+            }
+
+            // The old link's key must go with it: the new call needs one Square has never seen, or it
+            // would replay the old-amount link straight back.
+            payment.SquarePaymentLinkId = null;
+            payment.SquareIdempotencyKey = null;
+            payment.PaymentLinkUrl = null;
+            payment.SquarePaymentReferenceId = null;
+        }
+
+        payment.Amount = target;
+        dbContext.AddAuditLog(userId, "PaymentRepriced", nameof(Payment), payment.Id,
+            $"Unpaid payment repriced from {Usd.Format(oldAmount)} to {Usd.Format(target)} to match the session's current fee schedule. Link age restarted from {originalCreated}.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: team.Id);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (!squareUsable || session.Status != SessionStatus.Active)
+        {
+            return RepriceOutcome.LinkPending;
+        }
+
+        try
+        {
+            await GenerateLinkAsync(team.ToSquareCredentials(), payment, session.Title, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return RepriceOutcome.Success;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Repriced Payment {PaymentId} to {Amount} but Square would not issue the new link — the next poll will retry", payment.Id, target);
+            return RepriceOutcome.LinkPending;
+        }
+    }
+
+    /// <summary>
+    /// Gives an unpaid payment that has no link a new one, on request. The case is a payment whose link
+    /// the stale-link cleanup (<see cref="SquarePaymentLinkPurgeService"/>) removed: the link pass skips
+    /// it on purpose, so without this there is no way back for a candidate who still intends to pay.
+    ///
+    /// <para>Refuses while any link exists. The link is the thing a candidate pays through, and two live
+    /// links for one fee is how someone pays twice.</para>
+    /// </summary>
+    public async Task<RegenerateOutcome> RegenerateLinkAsync(int paymentId, int userId, CancellationToken cancellationToken)
+    {
+        var payment = await dbContext.Payments
+            .Include(p => p.Candidate).ThenInclude(c => c.Session).ThenInclude(s => s.Team)
+            .FirstOrDefaultAsync(p => p.Id == paymentId, cancellationToken);
+        if (payment is null)
+        {
+            return RegenerateOutcome.NotFound;
+        }
+
+        if (payment.Status != PaymentStatus.Unpaid)
+        {
+            return RegenerateOutcome.NotUnpaid;
+        }
+
+        if (payment.PaymentLinkUrl is not null || payment.SquarePaymentLinkId is not null)
+        {
+            return RegenerateOutcome.AlreadyHasLink;
+        }
+
+        var session = payment.Candidate.Session;
+        if (session.Status != SessionStatus.Active)
+        {
+            return RegenerateOutcome.SessionNotActive;
+        }
+
+        // The same exclusions the link pass applies, so this button cannot reach what the scan never would.
+        if (session.ImportedHistoricallyUtc is not null || payment.Candidate.PiiPurgedUtc is not null)
+        {
+            return RegenerateOutcome.NotEligible;
+        }
+
+        var team = session.Team;
+        if (!integrationState.ShouldCall(team, TeamIntegration.Square, "regenerating a payment link") || !team.IsSquareConfigured)
+        {
+            return RegenerateOutcome.SquareNotConfigured;
+        }
+
+        // A purged payment's key belongs to a link the cleanup deliberately deleted, and replaying it
+        // could hand that deleted link straight back, so it gets a fresh one. Any other key means an
+        // earlier attempt may have reached Square without our row hearing, so it is kept and Square
+        // replays that link instead of making a second. Either way the key is saved in the same write
+        // that clears the purge stamp, so the link pass cannot pick the payment up in between with a
+        // key of its own.
+        var wasPurged = payment.SquareLinkPurgedUtc is not null;
+        var originalCreated = RestartLinkLifetime(payment, timeProvider.GetUtcNow().UtcDateTime);
+        if (wasPurged || payment.SquareIdempotencyKey is null)
+        {
+            payment.SquareIdempotencyKey = Guid.NewGuid().ToString();
+        }
+        dbContext.AddAuditLog(userId, "PaymentLinkRegenerated", nameof(Payment), payment.Id,
+            $"A new payment link was requested for an unpaid payment of {Usd.Format(payment.Amount)}. Link age restarted from {originalCreated}.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: team.Id);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await GenerateLinkAsync(team.ToSquareCredentials(), payment, session.Title, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return RegenerateOutcome.Success;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Square would not issue a regenerated link for Payment {PaymentId} — the next poll will retry", payment.Id);
+            return RegenerateOutcome.LinkFailed;
+        }
+    }
+
+    /// <summary>
+    /// Makes a payment eligible for a link again and restarts the clock the stale-link cleanup reads.
+    /// Both halves are needed: the purge stamp is what hides a payment from the link pass, and
+    /// <see cref="Payment.CreatedUtc"/> is what the cleanup ages a link by, so a fresh link on a payment
+    /// created months ago would be deleted again at the cleanup's next run. Returns the original date,
+    /// for the audit entry — it is the only place the original survives.
+    /// </summary>
+    private static string RestartLinkLifetime(Payment payment, DateTime nowUtc)
+    {
+        var original = payment.CreatedUtc.ToString("yyyy-MM-dd");
+        payment.SquareLinkPurgedUtc = null;
+        payment.CreatedUtc = nowUtc;
+        return original;
+    }
+
     private async Task GenerateLinkAsync(SquareCredentials credentials, Payment payment, string sessionTitle, CancellationToken cancellationToken)
     {
         var itemName = payment.Reason == PaymentReason.Retest
