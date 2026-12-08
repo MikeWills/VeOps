@@ -100,7 +100,9 @@ public class PaymentWaiverService(
         dbContext.AddAuditLog(userId, "PaymentWaived", nameof(Payment), payment.Id,
             $"Unpaid payment of {Usd.Format(oldAmount)} waived. Reason: {reason}", timeProvider.GetUtcNow().UtcDateTime, teamId: team.Id);
         await dbContext.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Waived Payment {PaymentId} ({OldAmount}) — {Reason}", payment.Id, oldAmount, reason);
+        // The reason is deliberately not logged: "veteran" is sensitive, and the audit entry is the one
+        // place it is kept (docs/fee-waivers.md, Privacy). Log files are not.
+        logger.LogInformation("Waived Payment {PaymentId} ({OldAmount})", payment.Id, oldAmount);
         return WaiveOutcome.Success;
     }
 }
