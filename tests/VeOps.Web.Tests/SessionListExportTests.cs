@@ -60,3 +60,23 @@ public class SessionListExportEndpointTests : IClassFixture<WebAppFactory>
         Assert.Contains("handler=Export", await client.GetStringAsync("/SessionManager/Index"));
     }
 }
+
+/// <summary>The ARRL form download (#590): offered on the list, and never a half-empty file.</summary>
+public class ArrlFormEndpointTests : IClassFixture<WebAppFactory>
+{
+    private readonly WebAppFactory _factory;
+
+    public ArrlFormEndpointTests(WebAppFactory factory) => _factory = factory;
+
+    [Fact]
+    public async Task List_OffersTheArrlForm_AndAnUnconfiguredTeamDoesNotGetAFile()
+    {
+        using var client = _factory.CreateClientAs(VeOps.Core.Entities.UserRole.SystemAdmin);
+
+        Assert.Contains("handler=ArrlForm", await client.GetStringAsync("/SessionManager/Index"));
+
+        var response = await client.GetAsync($"/SessionManager/Index?handler=ArrlForm&applied=true&teamId={_factory.Seeded.TeamId}");
+
+        Assert.DoesNotContain("text/plain", response.Content.Headers.ContentType?.ToString() ?? "");
+    }
+}

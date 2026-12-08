@@ -168,6 +168,22 @@ public class TeamSettingsModel(AppDbContext dbContext, UserManager<User> userMan
         return RedirectToPage(new { teamId = auth.Value.Team.Id });
     }
 
+    /// <summary>Standing answers for ARRL's session registration form (#590). Free text; the whole panel posts at once.</summary>
+    public async Task<IActionResult> OnPostUpdateArrlListingAsync(
+        string? sponsor, string? contactName, string? contactCallSign, string? contactPhone, string? contactEmail,
+        string? city, string? state, string? zip, bool walkInsAccepted)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateArrlListingAsync(
+            auth.Value.Team.Id,
+            new ArrlListingInput(sponsor, contactName, contactCallSign, contactPhone, contactEmail, city, state, zip, walkInsAccepted),
+            auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "ARRL listing details updated.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
     /// <summary>
     /// How this team fills in ARRL's session upload form (#197). The whole panel posts at once, so
     /// unlike the credential handlers there is no "blank means leave it alone" rule to preserve.

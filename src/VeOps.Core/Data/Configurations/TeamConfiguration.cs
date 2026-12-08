@@ -43,6 +43,8 @@ public class TeamConfiguration : IEntityTypeConfiguration<Team>
         // and a NOT NULL column with no default fails those inserts outright.
         b.Property(t => t.IntegrationOverridesEnabled).HasDefaultValue(false);
         b.Property(t => t.ZoomEnabled).HasDefaultValue(true);
+        // A raw INSERT that predates the ARRL listing columns (the legacy-plaintext secrets tests) must still work.
+        b.Property(t => t.ArrlListingWalkInsAccepted).HasDefaultValue(false);
         b.Property(t => t.DiscordEnabled).HasDefaultValue(true);
         b.Property(t => t.SquareEnabled).HasDefaultValue(true);
         b.Property(t => t.EmailEnabled).HasDefaultValue(true);

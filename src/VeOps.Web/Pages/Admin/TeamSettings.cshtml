@@ -292,6 +292,26 @@ else
             </form>
         }
 
+        <div class="section-head" style="margin-top:28px;"><h2>ARRL session listing</h2></div>
+        <form method="post" asp-page-handler="UpdateArrlListing">
+            <input type="hidden" name="TeamId" value="@Model.TeamId" />
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                <div class="field" style="max-width:260px;"><label for="sponsor">Sponsor</label><input id="sponsor" name="sponsor" type="text" maxlength="200" value="@Model.Team.ArrlListingSponsor" /></div>
+                <div class="field" style="max-width:220px;"><label for="contactName">Contact name</label><input id="contactName" name="contactName" type="text" maxlength="200" value="@Model.Team.ArrlListingContactName" /></div>
+                <div class="field" style="max-width:130px;"><label for="contactCallSign">Contact call sign</label><input id="contactCallSign" name="contactCallSign" type="text" maxlength="200" value="@Model.Team.ArrlListingContactCallSign" /></div>
+                <div class="field" style="max-width:170px;"><label for="contactPhone">Contact phone</label><input id="contactPhone" name="contactPhone" type="text" maxlength="200" value="@Model.Team.ArrlListingContactPhone" /></div>
+                <div class="field" style="max-width:240px;"><label for="contactEmail">Contact email</label><input id="contactEmail" name="contactEmail" type="text" maxlength="200" value="@Model.Team.ArrlListingContactEmail" /></div>
+            </div>
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:8px;">
+                <div class="field" style="max-width:180px;"><label for="city">City</label><input id="city" name="city" type="text" maxlength="200" value="@Model.Team.ArrlListingCity" /></div>
+                <div class="field" style="max-width:80px;"><label for="state">State</label><input id="state" name="state" type="text" maxlength="200" value="@Model.Team.ArrlListingState" /></div>
+                <div class="field" style="max-width:120px;"><label for="zip">ZIP</label><input id="zip" name="zip" type="text" maxlength="200" value="@Model.Team.ArrlListingZip" /></div>
+                <label class="item"><input type="checkbox" name="walkInsAccepted" value="true" @(Model.Team.ArrlListingWalkInsAccepted ? "checked" : "") /> Walk-ins accepted</label>
+            </div>
+            <p class="session-sub">Printed as written on ARRL's session registration form, which produces the listing ARRL publishes — so type the name exactly as you want it to appear. Download the filled-in form from the Sessions page.</p>
+            <button type="submit" class="btn-primary btn-sm" style="margin-top:8px;">Save</button>
+        </form>
+
         <div class="section-head" style="margin-top:28px;"><h2>ARRL submissions</h2></div>
         @* ARRL only, deliberately: every VEC has its own process and there is no shared shape to
            abstract over, so this panel is not "VEC submissions" with ARRL as one case. Nothing here

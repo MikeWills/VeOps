@@ -1296,6 +1296,35 @@ namespace VeOps.Core.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ArrlListingCity")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArrlListingContactCallSign")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArrlListingContactEmail")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArrlListingContactName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArrlListingContactPhone")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArrlListingSponsor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArrlListingState")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ArrlListingWalkInsAccepted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("ArrlListingZip")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ArrlSubmissionEmail")
                         .HasColumnType("TEXT");
 
