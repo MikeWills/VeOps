@@ -1,0 +1,111 @@
+@page
+@model VeOps.Web.Pages.SessionManager.AvailabilityModel
+@{
+    ViewData["Title"] = "Availability";
+    ViewData["ActiveNav"] = "Availability";
+    Layout = "_AppLayout";
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow">Candidate booking</p>
+        <h1>Availability</h1>
+    </div>
+</div>
+
+@if (Model.AvailableTeams.Count > 1)
+{
+    <form method="get" class="filters" style="margin-bottom:20px;">
+        <partial name="_TeamPicker" model="@(new VeOps.Web.TeamPicker(Model.ResolvedTeamId, Model.AvailableTeams, Model.AvailableTeams.FirstOrDefault(t => t.Id == Model.ResolvedTeamId).Name ?? "Choose a team", IncludeAllTeams: false))" />
+    </form>
+}
+
+@if (Model.ResolvedTeamId is not { } teamId)
+{
+    <p>You are not on a team yet, so there is no schedule to show.</p>
+}
+else
+{
+    <div class="ve-panel">
+        <h2>Add hours</h2>
+        <p class="session-sub">
+            When a lead can run exams. Anyone on the team can add or remove anyone's hours. Two leads
+            can cover the same time; candidates see one time either way. Times are @Model.TimeZoneLabel.
+        </p>
+        <form method="post" asp-page-handler="Add">
+            <input type="hidden" name="teamId" value="@teamId" />
+            <div class="field">
+                <label for="leadUserId">Lead</label>
+                <select id="leadUserId" name="leadUserId" required>
+                    @foreach (var lead in Model.LeadOptions)
+                    {
+                        <option value="@lead.Id" selected="@(lead.Id == Model.CurrentUserId)">@lead.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="date">Date</label>
+                <input id="date" name="date" type="date" required />
+            </div>
+            <div class="field">
+                <label for="startTime">From</label>
+                <input id="startTime" name="startTime" type="time" step="900" required />
+            </div>
+            <div class="field">
+                <label for="endTime">To</label>
+                <input id="endTime" name="endTime" type="time" step="900" required />
+            </div>
+            <button type="submit" class="btn-primary btn-sm">Add</button>
+        </form>
+    </div>
+
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">@Model.Rows.Count window(s)</p>
+            <h2>Upcoming</h2>
+        </div>
+    </div>
+
+    @if (Model.Rows.Count == 0)
+    {
+        <p>Nothing scheduled. Add hours above and candidates will be able to book them.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="cards">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Hours</th>
+                        <th>Lead</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr>
+                            <td class="mono">@row.Date.ToString("ddd, MMM d, yyyy")</td>
+                            <td class="mono">@row.StartTime.ToString("h:mm tt") – @row.EndTime.ToString("h:mm tt")</td>
+                            <td>
+                                @row.LeadName
+                                @if (row.CallSignMissing)
+                                {
+                                    <span class="mismatch-tag" title="ExamTools needs the Session Manager's call sign to create a session. Add one to the Session Manager's account (or give this lead a manager who has one).">No call sign for ExamTools</span>
+                                }
+                            </td>
+                            <td class="row-actions">
+                                <form method="post" asp-page-handler="Delete">
+                                    <input type="hidden" name="teamId" value="@teamId" />
+                                    <input type="hidden" name="windowId" value="@row.Id" />
+                                    <button type="submit" class="icon-action" title="Remove these hours" aria-label="Remove these hours"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}

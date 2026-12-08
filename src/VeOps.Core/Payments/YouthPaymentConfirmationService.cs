@@ -26,7 +26,13 @@ public enum YouthConfirmationOutcome
 
     /// <summary>The team's Square credentials aren't set — same optional-integration posture as
     /// PaymentGenerationService.</summary>
-    SquareNotConfigured
+    SquareNotConfigured,
+
+    /// <summary>
+    /// The youth rate is $0, so the fee was waived rather than moved to a new link: the payment is now
+    /// Not applicable and the candidate owes nothing. There is no checkout to send them to.
+    /// </summary>
+    Waived
 }
 
 public record YouthConfirmationResult(YouthConfirmationOutcome Outcome, string? RedirectUrl = null);
@@ -50,6 +56,7 @@ public record YouthEligibility(YouthConfirmationOutcome Outcome, string? TeamCon
 public class YouthPaymentConfirmationService(
     AppDbContext dbContext,
     ISquareClient squareClient,
+    PaymentWaiverService paymentWaiverService,
     TimeProvider timeProvider,
     TeamIntegrationState integrationState,
     ILogger<YouthPaymentConfirmationService> logger)
@@ -144,6 +151,20 @@ public class YouthPaymentConfirmationService(
         {
             logger.LogWarning("Youth confirmation attempted for Payment {PaymentId} but its FeeConfiguration has no YouthExamFeeAmount set", payment.Id);
             return new YouthConfirmationResult(YouthConfirmationOutcome.FeeNotConfigured);
+        }
+
+        // A $0 youth rate is a waiver, not a price: Square has nothing to charge, and an Unpaid $0
+        // payment would wait forever for a payment that never comes. Only a blank rate means "not set
+        // up" (above). The attestations were saved before this point, as for every other outcome.
+        if (feeConfiguration.YouthExamFeeAmount == 0m)
+        {
+            var waived = await paymentWaiverService.WaiveAsync(payment.Id, null, "Youth rate is $0 — the candidate confirmed the youth rate on the public page", cancellationToken);
+            return new YouthConfirmationResult(waived switch
+            {
+                WaiveOutcome.Success => YouthConfirmationOutcome.Waived,
+                WaiveOutcome.SquareNotConfigured => YouthConfirmationOutcome.SquareNotConfigured,
+                _ => YouthConfirmationOutcome.AlreadyResolved
+            });
         }
 
         var team = payment.Candidate.Session.Team;

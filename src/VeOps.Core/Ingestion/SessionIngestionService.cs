@@ -343,6 +343,10 @@ public class SessionIngestionService(
             .Select(s => s.ExamToolsSessionId)
             .ToHashSet();
 
+        // A small global table (one row per VEC), read once per run so the per-session VEC-change
+        // check below costs nothing for the overwhelmingly common "unchanged" case.
+        var vecs = await dbContext.Vecs.ToListAsync(cancellationToken);
+
         foreach (var remote in remoteSessions)
         {
             if (localByExternalId.TryGetValue(remote.Id, out var local))
@@ -361,6 +365,7 @@ public class SessionIngestionService(
                 }
 
                 ApplyRescheduleRules(local, remote, now, result);
+                await ApplyVecChangeAsync(local, remote, vecs, now, result, cancellationToken);
 
                 // Backfill (2026-07-30): ExtId was added after many sessions were already ingested;
                 // same "fill in a null field on the next poll" idiom as ExamResultSyncService's
@@ -553,6 +558,7 @@ public class SessionIngestionService(
             }
 
             ApplyRescheduleRules(local, remote, now, result);
+            await ApplyVecChangeAsync(local, remote, await dbContext.Vecs.ToListAsync(cancellationToken), now, result, cancellationToken);
             local.ExtId ??= remote.SessionDef?.ExtId;
         }
 
@@ -667,6 +673,97 @@ public class SessionIngestionService(
         result.SessionsAdded++;
         logger.LogInformation("New session {ExamToolsSessionId} scheduled {ScheduledStartUtc:u} ingested", remote.Id, remote.Date);
         return session;
+    }
+
+    /// <summary>
+    /// A team that switches VEC (ARRL → CAVEC) changes the VEC on its sessions in ExamTools, and a
+    /// session's VEC and fee schedule are otherwise fixed when it is first created — so without this
+    /// every candidate would keep being charged the old VEC's fee.
+    ///
+    /// <para><b>Moves only while nothing has been collected.</b> A <c>Paid</c> payment means money was
+    /// taken under the old fee, and re-pointing the session then makes its fee summary and the VEC's
+    /// share disagree with it. Those are left alone and audited once for a person to deal with; the
+    /// same goes for a VEC this app has no row or fee schedule for. An <i>unpaid</i> payment does not
+    /// block: the session moves and the candidate's existing link keeps its old amount until a person
+    /// uses Reprice on the candidate page (<see cref="Payments.PaymentGenerationService.RepriceUnpaidPaymentAsync"/>) —
+    /// a poll never edits a link somebody might be mid-checkout on. Nothing here is ever
+    /// half-applied: the VEC and the fee move together or not at all, because a CAVEC session on
+    /// ARRL's fee is the exact outcome this exists to prevent.</para>
+    ///
+    /// <para>A session that has already run (completed, closed, cancelled) is history, and what was
+    /// charged then was the VEC's fee then. Scan-based like everything else here: a blocked change is
+    /// simply re-evaluated on the next poll, so adding the missing VEC or fee needs no follow-up step.</para>
+    /// </summary>
+    private async Task ApplyVecChangeAsync(
+        Session local, ExamToolsSession remote, IReadOnlyList<Vec> vecs, DateTime now, IngestionResult result,
+        CancellationToken cancellationToken)
+    {
+        if (local.Status != SessionStatus.Active || local.TestingCompletedUtc is not null || local.ExamToolsClosedUtc is not null
+            || string.IsNullOrWhiteSpace(remote.Vec))
+        {
+            return;
+        }
+
+        var current = vecs.FirstOrDefault(v => v.Id == local.VecId);
+        if (current is not null && string.Equals(current.MatchCode, remote.Vec, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var target = vecs.FirstOrDefault(v => string.Equals(v.MatchCode, remote.Vec, StringComparison.OrdinalIgnoreCase));
+        var currentName = current?.Name ?? $"VEC #{local.VecId}";
+
+        FeeConfiguration? fee = null;
+        string? blockedBecause = null;
+        if (target is null)
+        {
+            blockedBecause = $"no VEC is configured with the ExamTools code '{remote.Vec}' (Admin → VECs)";
+        }
+        else
+        {
+            fee = await dbContext.FeeConfigurations
+                .Where(f => f.VecId == target.Id && f.EffectiveDate <= now)
+                .OrderByDescending(f => f.EffectiveDate)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (fee is null)
+            {
+                blockedBecause = $"{target.Name} has no fee configuration in effect (Admin → Fee Configurations)";
+            }
+            else if (await dbContext.Payments.AnyAsync(
+                         p => p.Candidate.SessionId == local.Id && p.Status == PaymentStatus.Paid, cancellationToken))
+            {
+                blockedBecause = "a candidate has already paid under the old fee, so the session is not moved automatically";
+            }
+        }
+
+        if (blockedBecause is not null)
+        {
+            result.SessionsVecChangeBlocked++;
+            logger.LogWarning("Session {ExamToolsSessionId} is now {RemoteVec} in ExamTools but stays {CurrentVec} here: {Reason}",
+                local.ExamToolsSessionId, remote.Vec, currentName, blockedBecause);
+
+            // Re-evaluated every poll, audited once per distinct reason — the same mismatch on the
+            // next hundred polls must not write a hundred rows.
+            var details = $"ExamTools session {local.ExamToolsSessionId} now reports VEC '{remote.Vec}' but is still {currentName} here: {blockedBecause}.";
+            var alreadyAudited = await dbContext.AuditLogs.AnyAsync(
+                a => a.Action == "SessionVecChangeBlocked" && a.EntityType == nameof(Session) && a.EntityId == local.Id && a.Details == details,
+                cancellationToken);
+            if (!alreadyAudited)
+            {
+                dbContext.AddAuditLog(null, "SessionVecChangeBlocked", nameof(Session), local.Id, details, now, teamId: local.TeamId);
+            }
+            return;
+        }
+
+        var oldFee = await dbContext.FeeConfigurations.FirstOrDefaultAsync(f => f.Id == local.FeeConfigurationId, cancellationToken);
+        local.Vec = target!;
+        local.FeeConfiguration = fee!;
+        result.SessionsVecChanged++;
+        logger.LogInformation("Session {ExamToolsSessionId} moved from {OldVec} to {NewVec} to follow ExamTools; exam fee {OldFee} → {NewFee}",
+            local.ExamToolsSessionId, currentName, target!.Name, Usd.Format(oldFee?.ExamFeeAmount), Usd.Format(fee!.ExamFeeAmount));
+        dbContext.AddAuditLog(null, "SessionVecChanged", nameof(Session), local.Id,
+            $"ExamTools session {local.ExamToolsSessionId} moved from {currentName} to {target.Name} in ExamTools; this session now uses {target.Name}'s fee schedule (exam fee {Usd.Format(oldFee?.ExamFeeAmount)} → {Usd.Format(fee.ExamFeeAmount)}).",
+            now, teamId: local.TeamId);
     }
 
     private void ApplyRescheduleRules(Session local, ExamToolsSession remote, DateTime now, IngestionResult result)

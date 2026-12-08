@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
 using Xunit;
@@ -43,6 +43,11 @@ public class UserDeleteCoverageTests
         "WatchedLicense.AddedByUserId",
         "CandidateEmailSend.SentByUserId",
         "User.ManagedByUserId",
+        "BookingRequest.DecidedByUserId",
+
+        // Not a blocker: a lead's availability is their own configuration and cascades with the
+        // account, like UserTeam (#580).
+        "AvailabilityWindow.LeadUserId",
         "AuditLog.UserId",
         "UserTeam.UserId",
 

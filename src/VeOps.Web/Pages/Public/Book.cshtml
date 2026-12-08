@@ -1,0 +1,84 @@
+@page "/Book/{teamCode}"
+@using VeOps.Core.Entities
+@model VeOps.Web.Pages.Public.BookModel
+@{
+    ViewData["Title"] = $"Book an exam time — {Model.TeamName}";
+    Layout = "_PublicLayout";
+    var chosen = Model.LevelChoices;
+}
+
+<div class="auth-wrap">
+    <div class="auth-card">
+        <h1>Book an exam time</h1>
+        <p class="session-sub">@Model.TeamName</p>
+
+        @if (Model.Done)
+        {
+            <p class="policy-note">
+                Thank you — your request was sent. A volunteer will review it and email you. You can
+                offer up to @Model.MaxSlots times, and you will hear back once about the one that works.
+            </p>
+        }
+        else
+        {
+            @if (Model.ErrorMessage is not null)
+            {
+                <div class="vesm-alert error">@Model.ErrorMessage</div>
+            }
+
+            <form method="get" asp-page="/Public/Book" asp-route-teamCode="@Model.TeamCode">
+                <fieldset class="field">
+                    <legend>Which exams?</legend>
+                    <label><input type="checkbox" name="level" value="Technician" checked="@chosen.Contains(ExamLevels.Technician)" /> Technician</label>
+                    <label><input type="checkbox" name="level" value="General" checked="@chosen.Contains(ExamLevels.General)" /> General</label>
+                    <label><input type="checkbox" name="level" value="Extra" checked="@chosen.Contains(ExamLevels.Extra)" /> Extra</label>
+                </fieldset>
+                <button type="submit" class="btn-secondary btn-sm">Show times</button>
+            </form>
+
+            @if (Model.Levels != ExamLevels.None)
+            {
+                @if (Model.Days.Count == 0)
+                {
+                    <p class="policy-note">There are no times open for that right now. Please check back later.</p>
+                }
+                else
+                {
+                    <form method="post" asp-page="/Public/Book" asp-route-teamCode="@Model.TeamCode">
+                        @foreach (var level in chosen)
+                        {
+                            <input type="hidden" name="level" value="@level" />
+                        }
+                        <p class="session-sub">Pick up to @Model.MaxSlots times that suit you. Times are @Model.ZoneLabel.</p>
+                        @foreach (var day in Model.Days)
+                        {
+                            <fieldset class="field">
+                                <legend>@day.Date.ToString("dddd, MMMM d, yyyy")</legend>
+                                @foreach (var time in day.Times)
+                                {
+                                    <label><input type="checkbox" name="slot" value="@time.Value" /> @time.Label</label>
+                                }
+                            </fieldset>
+                        }
+
+                        <div class="field">
+                            <label for="name">Your name</label>
+                            <input id="name" name="name" value="@Model.Name" maxlength="200" required autocomplete="name" />
+                        </div>
+                        <div class="field">
+                            <label for="email">Email</label>
+                            <input id="email" name="email" type="email" value="@Model.Email" maxlength="254" required autocomplete="email" />
+                        </div>
+                        <div class="field">
+                            <label for="callSignInput">Call sign <span class="session-sub">(if you have one)</span></label>
+                            <input id="callSignInput" name="callSignInput" value="@Model.CallSignInput" maxlength="16" autocomplete="off" />
+                        </div>
+                        <button type="submit" class="btn-primary btn-sm">Send request</button>
+                    </form>
+                }
+            }
+
+            <p class="policy-note">We keep your name, email and the times you ask for only as long as we need to arrange your exam. See our <a asp-page="/Privacy">privacy page</a>.</p>
+        }
+    </div>
+</div>

@@ -1,0 +1,122 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using VeOps.Core.Authorization;
+using VeOps.Core.Booking;
+using VeOps.Core.Data;
+using VeOps.Core.Entities;
+
+namespace VeOps.Web.Pages.SessionManager;
+
+/// <summary>
+/// When a team's leads can test (#580). <b>Open to every role</b>, TeamLeads included — "each can
+/// manage their own times or others'" — which is why this is its own page rather than a section of
+/// Team Settings, which is admin-only. Scoped to the teams the signed-in user works. See
+/// <c>docs/booking.md</c>.
+/// </summary>
+[Authorize(Roles = RoleGroups.AllRoles)]
+public class AvailabilityModel(
+    AppDbContext dbContext,
+    UserManager<User> userManager,
+    SessionAccessScope accessScope,
+    AvailabilityService availability) : PageModel
+{
+    [BindProperty(SupportsGet = true)]
+    public int? TeamId { get; set; }
+
+    [BindProperty]
+    public int LeadUserId { get; set; }
+
+    [BindProperty]
+    public DateOnly? Date { get; set; }
+
+    [BindProperty]
+    public TimeOnly? StartTime { get; set; }
+
+    [BindProperty]
+    public TimeOnly? EndTime { get; set; }
+
+    public IReadOnlyList<(int Id, string Name)> AvailableTeams { get; private set; } = [];
+    public int? ResolvedTeamId { get; private set; }
+    public IReadOnlyList<(int Id, string Name)> LeadOptions { get; private set; } = [];
+    public IReadOnlyList<AvailabilityRow> Rows { get; private set; } = [];
+    public string TimeZoneLabel { get; private set; } = string.Empty;
+    public int CurrentUserId { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync()
+    {
+        await LoadAsync();
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostAddAsync()
+    {
+        var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        if (TeamId is not { } teamId || Date is not { } date || StartTime is not { } start || EndTime is not { } end)
+        {
+            TempData["ErrorMessage"] = "Choose a lead, a date, and a start and end time.";
+            return RedirectToPage(new { teamId = TeamId });
+        }
+
+        var result = await availability.AddAsync(user, teamId, LeadUserId, date, start, end, HttpContext.RequestAborted);
+
+        if (result.Outcome == AvailabilityOutcome.Forbidden)
+        {
+            return Forbid();
+        }
+
+        if (result.Outcome == AvailabilityOutcome.Added)
+        {
+            TempData["StatusMessage"] = "Availability added.";
+        }
+        else
+        {
+            TempData["ErrorMessage"] = result.Outcome switch
+            {
+                AvailabilityOutcome.EndNotAfterStart => "The end time must be after the start time.",
+                AvailabilityOutcome.DateInPast => "That date has already passed.",
+                AvailabilityOutcome.LeadNotOnTeam => "That person is not on this team.",
+                AvailabilityOutcome.OverlapsLeadsOtherWindow => "That lead already has hours that overlap those times.",
+                _ => "That could not be added."
+            };
+        }
+
+        return RedirectToPage(new { teamId });
+    }
+
+    public async Task<IActionResult> OnPostDeleteAsync(int windowId)
+    {
+        var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        var result = await availability.DeleteAsync(user, windowId, HttpContext.RequestAborted);
+
+        if (result.Outcome == AvailabilityOutcome.Forbidden)
+        {
+            return Forbid();
+        }
+
+        TempData["StatusMessage"] = result.Outcome == AvailabilityOutcome.Deleted
+            ? "Availability removed."
+            : "That entry was already gone.";
+        return RedirectToPage(new { teamId = TeamId });
+    }
+
+    private async Task LoadAsync()
+    {
+        var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        CurrentUserId = user.Id;
+
+        AvailableTeams = await accessScope.GetAvailableTeamsAsync(dbContext, user);
+        ResolvedTeamId = accessScope.TryResolveViewableTeamId(user, TeamId, AvailableTeams);
+        if (ResolvedTeamId is not { } teamId)
+        {
+            return;
+        }
+
+        LeadOptions = await availability.GetLeadOptionsAsync(teamId, HttpContext.RequestAborted);
+        Rows = await availability.ListUpcomingAsync(teamId, HttpContext.RequestAborted);
+
+        var zoneId = await availability.GetTimeZoneIdAsync(teamId, HttpContext.RequestAborted);
+        TimeZoneLabel = zoneId == "America/New_York" ? "Eastern time" : zoneId;
+    }
+}

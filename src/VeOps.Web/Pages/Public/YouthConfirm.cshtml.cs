@@ -107,6 +107,8 @@ public class YouthConfirmModel(YouthPaymentConfirmationService service) : PageMo
             return Redirect(result.RedirectUrl!);
         }
 
+        // $0 youth rate: there is no checkout to send them to, so the page says so itself.
+
         Outcome = result.Outcome;
         return Page();
     }

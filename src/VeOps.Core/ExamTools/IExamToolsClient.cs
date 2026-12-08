@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace VeOps.Core.ExamTools;
 
 /// <summary>
@@ -52,4 +54,26 @@ public interface IExamToolsClient
     /// expected, self-correcting case, and the operator can fix it themselves.</para>
     /// </summary>
     Task<VecArchiveDownload> DownloadVecArchiveAsync(ExamToolsCredentials credentials, string examToolsSessionId, string vecCode, CancellationToken cancellationToken);
+
+    // The two members below are this client's first writes (#580, Phase 2). They have default bodies
+    // that refuse, so a test fake written for the read-only surface keeps compiling and a call to a
+    // write it never set up fails loudly instead of quietly doing nothing.
+
+    /// <summary>
+    /// A session's full definition as ExamTools' own edit form reads it
+    /// (<c>GET /api/veUser/addEditSession/{definitionId}</c>), including the two standard text boxes
+    /// (<c>notes</c>, <c>emailText</c>) that the plain session detail does not carry. Null on a 404.
+    /// <paramref name="sessionDefinitionId"/> is <c>sessionDef._id</c>, not the per-date session id.
+    /// </summary>
+    Task<JsonObject?> GetSessionDefinitionAsync(ExamToolsCredentials credentials, string sessionDefinitionId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This client does not read session definitions.");
+
+    /// <summary>
+    /// Creates a session: <c>POST /api/veUser/addEditSession</c> with <c>_id: null</c>. Throws unless
+    /// ExamTools answers 200 — a refusal is an exception the caller must treat as "not created".
+    /// ExamTools returns no id for what it made, so a caller that needs to know whether a create
+    /// landed looks the start time up in the team's session list.
+    /// </summary>
+    Task CreateSessionAsync(ExamToolsCredentials credentials, JsonObject definition, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This client does not create sessions.");
 }
