@@ -19,8 +19,13 @@ For each Team, `SquarePaymentLinkPurgeService.RunAsync`:
    optional-integration posture as `PaymentGenerationService` and every other Square-touching
    service. `SquareLinkPurgedUtc` stays null, so the backlog purges automatically once configured.
 2. Queries `Payment`s that are `Status == Unpaid`, still have a `PaymentLinkUrl`, haven't already
-   been purged (`SquareLinkPurgedUtc == null`), and whose `CreatedUtc` is older than
-   `Team.PurgeUnpaidLinkDays` (default **30**, admin-configurable per team — see Config below).
+   been purged (`SquareLinkPurgedUtc == null`), and whose `CreatedUtc` **and** whose
+   session's start are both older than `Team.PurgeUnpaidLinkDays` (default **30**, admin-configurable
+   per team — see Config below). The session condition was added 2026-12-08: the rule used to look at
+   `CreatedUtc` alone, so a candidate who registered 90 days ahead had a live, needed link deleted
+   two months before their test. The link-pass skip on `SquareLinkPurgedUtc` is deliberate; a person who
+   still needs a link for a purged payment uses **Regenerate link** on the candidate page, which clears
+   the stamp and restarts `CreatedUtc` (the original date is kept in the audit entry).
 3. For each: if `SquarePaymentLinkId` is set, calls `ISquareClient.DeletePaymentLinkAsync` (added
    for the youth-payment-confirmation feature; treats a `NOT_FOUND` response as a no-op success,
    same idempotent pattern as `CompleteOrderAsync`'s already-Completed check). On success — or if
