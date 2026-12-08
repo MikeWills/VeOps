@@ -28,6 +28,10 @@ public class ExamToolsSession
 
 public class ExamToolsSessionDef
 {
+    /// <summary>The session definition's id (<c>sessionDef._id</c>) — what the edit form is keyed by, not the per-date session id. Null on a payload that omits it.</summary>
+    [JsonPropertyName("_id")]
+    public string? Id { get; set; }
+
     public string Summary { get; set; } = "";
 
     /// <summary>Seconds. Present on both the list and detail endpoints.</summary>

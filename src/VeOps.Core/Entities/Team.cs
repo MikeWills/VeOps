@@ -28,8 +28,9 @@ public class Team
     /// <summary>
     /// Markdown for ExamTools' "Publicly visible notes" box (<c>notes</c> on the session definition),
     /// sent unchanged on every session this app creates (#580, Phase 2). The same text goes on every
-    /// session a team runs, so it is held once here rather than typed per session. Null leaves the box
-    /// empty. Never applied to a session that already exists.
+    /// session a team runs, so it is held once here rather than typed per session. Null keeps whatever
+    /// the copied session already had rather than blanking the box. Never applied to a session that
+    /// already exists.
     /// </summary>
     public string? SessionPublicNotes { get; set; }
 
