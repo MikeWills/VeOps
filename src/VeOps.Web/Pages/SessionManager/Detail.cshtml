@@ -59,6 +59,19 @@
                     }
                 </span>
             </div>
+            <div class="meta-item">
+                <span class="k">ExamTools</span>
+                <span class="v">
+                    @if (Model.Session.ExamToolsUrl is not null)
+                    {
+                        <a href="@Model.Session.ExamToolsUrl" target="_blank" rel="noopener">Open session <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+                    }
+                    else
+                    {
+                        <text>—</text>
+                    }
+                </span>
+            </div>
             <div class="meta-item"><span class="k">Fee</span><span class="v mono">@Model.Session.FeeLine</span></div>
             <div class="meta-item"><span class="k">Total collected</span><span class="v mono">@Model.Session.TotalCollectedLine</span></div>
             <div class="meta-item"><span class="k">Total retained</span><span class="v mono">@Model.Session.TotalRetainedLine</span></div>
