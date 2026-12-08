@@ -69,10 +69,10 @@ that change how this is built:
 
 ## Data model and its migration (PR 1)
 
-Four tables, all a team's own and all cascading with it (and named in `TeamDeletionService`, which
+Five tables (four a team's own, plus `BookingRequestSlots` under a request), all cascading with their owner (and named in `TeamDeletionService`, which
 `TeamDeletionCoverageTests` enforces): `TeamBookingSettings` (one row per team, keyed by `TeamId`),
 `TeamBookingDurations` (unique on team + level), `AvailabilityWindows` (not unique — several per
-date), `BookingRequests` (not unique on team + start, because lengths vary). `ExamLevels` is a flags
+date), `BookingRequests` (candidate, levels, status) with up to three `BookingRequestSlots` (start/end frozen per offered time; **at most one Approved slot per request, enforced by a filtered unique index**; not unique on start, because lengths vary). `ExamLevels` is a flags
 enum, deliberately not `LicenseClass`, which is a candidate's *result*.
 
 - **Availability is wall-clock in the team's zone.** `AvailabilityWindow` stores a local date and
@@ -82,11 +82,11 @@ enum, deliberately not `LicenseClass`, which is a candidate's *result*.
 - **Defaults** (`BookingDefaults`): lead time 60 min, increment 30 min, 30 days ahead, lengths
   30 / 30 / 45. The 60 / 30 / 30 are placeholders to be edited per team on the settings screen.
 
-**Migration `BookingDataModel` — rollback path.** Purely additive: it creates the four tables and
+**Migration `BookingDataModel` — rollback path.** Purely additive: it creates the five tables and
 their indexes and touches nothing that exists. Code rollback needs nothing; the new tables are simply
 unused. To undo the schema as well, restore the pre-deploy snapshot (key ring first, then database), or
 on a database nobody has booked against, `dotnet ef migrations remove` before it ships /
-`DROP TABLE` the four tables. Nothing writes to them until PR 3 (the public page).
+`DROP TABLE` the five tables. Nothing writes to them until PR 3 (the public page).
 
 **Retention (decided 2026-12-07).** Booking data is kept exactly as long as candidate PII: the
 deployment-wide `SystemSettings.PiiRetentionWindowDays`, and like `PiiPurgeService` it does nothing
@@ -126,52 +126,3 @@ before PR 3 (the public page) ships**, since PR 3 is the first thing that writes
 - Booking settings (lead time, increment, max days, time zone) and the per-level durations are team
   policy rather than a schedule, so they stay on Team Settings for admins. Not stated by Mike; easy
   to open up if wanted.
-
-## The availability page (PR 2)
-
-`Pages/SessionManager/Availability`, `[Authorize(Roles = RoleGroups.AllRoles)]`, with a nav link for
-every role. The rules live in `AvailabilityService` (Core), not the page:
-
-- Add and delete only; to change hours, remove and re-add. Edit can come if it is missed.
-- A window needs end after start, a date no earlier than **today in the team's zone**, a lead who is
-  on the team (SystemAdmins are not on a roster), and no overlap with **that lead's own** other
-  window that day. Back-to-back is fine; two different leads overlapping is the normal case.
-- Everything is checked against the window's own team, never a team id the browser sent. Anyone who
-  can view the team may add or delete.
-- Add and delete are audit-logged with the team id, so a TeamAdmin sees them.
-- A window whose lead resolves to no ExamTools call sign (`ExamToolsLeadCallsign`) is flagged in the
-  list, so the gap is visible long before Phase 2 needs it.
-
-Booking settings and per-level durations are **not** here: they are admin-only team policy and go on
-Team Settings (next).
-
-## Notifications and multi-slot requests (decided / proposed 2026-12-07)
-
-**Who is emailed when a request arrives (decided).** The **lead whose window covers the requested
-time and the Session Manager that lead operates under**, by default. Where the time is **shared**
-(several leads' windows cover it) it goes to **all of those leads** (and their managers), de-duplicated
-so nobody gets two. **The banner on every page covers everyone else** who can approve. One email per
-*request*, however many times it lists. Through the message trigger system, like the rest.
-
-**A candidate may ask for up to three different times (decided — requirement; the model below is a
-proposal).** They are alternatives for the *same* exam, so approving one means the others are no longer
-wanted. **Sending a "declined" email for the other two would be confusing**, because the candidate has
-just been approved. So:
-
-- **No per-time declines, ever.** A candidate receives at most one outcome email per request: *approved
-  for <time>*, or *declined* (only when nothing was approved).
-- **Proposed model:** one `BookingRequest` (candidate, levels, status) with up to three
-  `BookingRequestSlot` rows (start, end — each frozen at request time, each with its own length from the
-  levels). Approving picks **one slot**; the request becomes Approved, records which slot, and the others
-  are closed silently as *Superseded* — a state, not an email. **Decline** applies to the whole request
-  and is the only decline email.
-- **A slot can die on its own** (another candidate is approved into it, its window is removed, its start
-  passes). The request stays pending on its remaining slots; the approval screen shows which are still
-  open and offers only those. If none are left the request expires — one *expired* outcome, not three.
-- **The approval screen** therefore lists a request with its slots and offers "Approve this time" per
-  open slot plus "Decline request".
-- Because the data model is not merged yet, splitting slots out of `BookingRequest` is a small change to
-  PR 1 now and a migration later.
-
-**Open:** whether a candidate is emailed on *submit* ("we got your request"). Recommended, not decided:
-without it, a mistyped address is never discovered.

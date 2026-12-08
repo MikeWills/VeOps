@@ -125,6 +125,46 @@ public static class ActionOutcomes
     /// </summary>
     public static ActionOutcome BlankFrn() => new(false, "FRN cannot be blank.");
 
+    /// <summary>
+    /// Repricing an unpaid payment onto its session's current fee (docs/vec-change.md). Success points
+    /// at Resend confirmation because the email the candidate already holds carries the link that was
+    /// just deleted; <see cref="RepriceOutcome.LinkPending"/> is reported as a failure on purpose — the
+    /// price is changed but there is no new link yet, which is a state somebody needs to look at.
+    /// </summary>
+    public static ActionOutcome RepricePayment(RepriceOutcome outcome, decimal newAmount) => outcome switch
+    {
+        RepriceOutcome.Success => new(true,
+            $"Payment repriced to {Usd.Format(newAmount)} and a new payment link was made. The link in the email the candidate already has no longer works — use Resend confirmation to send the new one."),
+        RepriceOutcome.LinkPending => new(false,
+            $"Payment repriced to {Usd.Format(newAmount)}, but Square would not make the new link just now. The candidate has no working link until it retries on the next automatic check; Resend confirmation after that."),
+        RepriceOutcome.NotUnpaid => new(false, "Only an unpaid payment can be repriced. For one that was paid, issue a refund instead."),
+        RepriceOutcome.AlreadyCurrent => new(false, "This payment already matches the session's fee, or is at the youth rate."),
+        RepriceOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team, so the existing payment link cannot be replaced. Nothing was changed."),
+        _ => new(false, "Payment not found.")
+    };
+
+    /// <summary>Asking for a new link on an unpaid payment that has none (typically after the stale-link cleanup removed it). Success points at Resend confirmation, since the candidate was never sent this link.</summary>
+    public static ActionOutcome RegenerateLink(RegenerateOutcome outcome) => outcome switch
+    {
+        RegenerateOutcome.Success => new(true, "A new payment link was made. Use Resend confirmation to send it to the candidate."),
+        RegenerateOutcome.LinkFailed => new(false, "Square would not make the link just now. It will try again on the next automatic check; Resend confirmation after that."),
+        RegenerateOutcome.AlreadyHasLink => new(false, "This payment already has a working link, so no new one was made."),
+        RegenerateOutcome.NotUnpaid => new(false, "Only an unpaid payment can be given a link."),
+        RegenerateOutcome.SessionNotActive => new(false, "This session was cancelled, so no payment link is made for it."),
+        RegenerateOutcome.NotEligible => new(false, "No payment link is made for a session imported from history or a candidate whose personal data was purged."),
+        RegenerateOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team. Nothing was changed."),
+        _ => new(false, "Payment not found.")
+    };
+
+    /// <summary>Waiving an unpaid payment (a veteran, or anyone the team does not charge). Says what happens to the candidate's link, because the email they already hold still carries it.</summary>
+    public static ActionOutcome WaiveFee(WaiveOutcome outcome) => outcome switch
+    {
+        WaiveOutcome.Success => new(true, "Fee waived. The candidate owes nothing, and their payment link no longer works."),
+        WaiveOutcome.NotUnpaid => new(false, "Only an unpaid payment can be waived. For one that was paid, issue a refund instead."),
+        WaiveOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team, so the existing payment link cannot be removed. Nothing was changed."),
+        _ => new(false, "Payment not found.")
+    };
+
     public static ActionOutcome MarkPaid(CandidateActionResult result) =>
         Candidate(result, "Payment marked paid.", "Could not mark payment paid.");
 

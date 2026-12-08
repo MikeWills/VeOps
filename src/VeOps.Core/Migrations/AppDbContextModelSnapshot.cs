@@ -282,14 +282,8 @@ namespace VeOps.Core.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("EndUtc")
-                        .HasColumnType("TEXT");
-
                     b.Property<int>("Levels")
                         .HasColumnType("INTEGER");
-
-                    b.Property<DateTime>("StartUtc")
-                        .HasColumnType("TEXT");
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
@@ -301,9 +295,38 @@ namespace VeOps.Core.Migrations
 
                     b.HasIndex("DecidedByUserId");
 
-                    b.HasIndex("TeamId", "Status", "StartUtc");
+                    b.HasIndex("TeamId", "Status");
 
                     b.ToTable("BookingRequests");
+                });
+
+            modelBuilder.Entity("VeOps.Core.Entities.BookingRequestSlot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BookingRequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("EndUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("StartUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingRequestId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 1");
+
+                    b.HasIndex("StartUtc", "EndUtc");
+
+                    b.ToTable("BookingRequestSlots");
                 });
 
             modelBuilder.Entity("VeOps.Core.Entities.Candidate", b =>
@@ -2180,6 +2203,17 @@ namespace VeOps.Core.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("VeOps.Core.Entities.BookingRequestSlot", b =>
+                {
+                    b.HasOne("VeOps.Core.Entities.BookingRequest", "BookingRequest")
+                        .WithMany("Slots")
+                        .HasForeignKey("BookingRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BookingRequest");
+                });
+
             modelBuilder.Entity("VeOps.Core.Entities.Candidate", b =>
                 {
                     b.HasOne("VeOps.Core.Entities.User", "ResultMarkedByUser")
@@ -2676,6 +2710,11 @@ namespace VeOps.Core.Migrations
                     b.Navigation("AddedByUser");
 
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("VeOps.Core.Entities.BookingRequest", b =>
+                {
+                    b.Navigation("Slots");
                 });
 
             modelBuilder.Entity("VeOps.Core.Entities.Candidate", b =>

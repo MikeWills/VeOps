@@ -16,6 +16,10 @@
             <partial name="_YouthConfirmForm" model="Model.Input"
                      view-data="@(new ViewDataDictionary(ViewData) { ["IntroHtml"] = Model.IntroHtml })" />
         }
+        else if (Model.Outcome == YouthConfirmationOutcome.Waived)
+        {
+            <p class="policy-note">Thank you. The youth rate for this session is free, so <strong>there is nothing to pay</strong> — you do not need to use the payment link in your email. Your Volunteer Examiner team will see you at the session.</p>
+        }
         else if (Model.Outcome == YouthConfirmationOutcome.AlreadyResolved)
         {
             <p class="policy-note">This payment has already been resolved — there's nothing left to confirm here. If that doesn't seem right, contact your Volunteer Examiner team.</p>

@@ -2,14 +2,16 @@ namespace VeOps.Core.Entities;
 
 /// <summary>
 /// A candidate's request for an exam time (#580). It becomes a session only when a lead or Session
-/// Manager approves it.
+/// Manager approves one of its <see cref="Slots"/>.
 ///
-/// <para><b>Start and end are frozen here</b> when the request is made, so a team editing its
-/// durations later never moves an existing booking.</para>
+/// <para><b>Up to three alternative times, one exam.</b> A candidate may offer several times for the
+/// same sitting. Approving one closes the rest <i>silently</i> (<see cref="BookingSlotStatus.Superseded"/>)
+/// — a candidate who has just been approved must never also be told "declined" for the others. The
+/// only decline email is for the whole request, and only when nothing was approved. See
+/// <c>docs/booking.md</c>.</para>
 ///
 /// <para><b>This table holds PII</b> (name, email, call sign) for people who may never become a
-/// <see cref="Candidate"/>. Retention for it must be settled before the public booking page ships;
-/// see <c>docs/booking.md</c>.</para>
+/// <see cref="Candidate"/>. It is deleted on the same schedule as candidate PII, never kept longer.</para>
 /// </summary>
 public class BookingRequest
 {
@@ -24,17 +26,45 @@ public class BookingRequest
 
     public ExamLevels Levels { get; set; }
 
-    public DateTime StartUtc { get; set; }
-    public DateTime EndUtc { get; set; }
-
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
 
     public DateTime CreatedUtc { get; set; }
+
+    /// <summary>The times offered. Each one's start and end are frozen when the request is made, so a team editing its durations later never moves a booking.</summary>
+    public List<BookingRequestSlot> Slots { get; } = [];
 
     /// <summary>Who approved or declined it. Null while pending, and after an expiry, which nobody decides. Restrict: a decision records what a person did, so deleting that person is refused, like every other history reference.</summary>
     public int? DecidedByUserId { get; set; }
     public User? DecidedByUser { get; set; }
     public DateTime? DecidedUtc { get; set; }
+}
+
+/// <summary>One time a candidate offered. The overlap check at approval reads these, never the request.</summary>
+public class BookingRequestSlot
+{
+    public int Id { get; set; }
+
+    public int BookingRequestId { get; set; }
+    public BookingRequest BookingRequest { get; set; } = null!;
+
+    public DateTime StartUtc { get; set; }
+    public DateTime EndUtc { get; set; }
+
+    public BookingSlotStatus Status { get; set; } = BookingSlotStatus.Open;
+}
+
+/// <summary>
+/// Stored state of one offered time. A slot that becomes unusable on its own (another candidate is
+/// approved into it, its window is removed, its start passes) is <b>not</b> a stored state: that is
+/// worked out when the approval screen is drawn, so nothing has to keep it in step.
+/// </summary>
+public enum BookingSlotStatus
+{
+    Open = 0,
+    Approved = 1,
+
+    /// <summary>Closed because another slot of the same request was approved, or the request ended. Never an email.</summary>
+    Superseded = 2
 }
 
 public enum BookingStatus
@@ -43,6 +73,6 @@ public enum BookingStatus
     Approved = 1,
     Declined = 2,
 
-    /// <summary>Still pending when its start time passed; set by a scan-based job, never by a person.</summary>
+    /// <summary>Still pending when its last open slot passed; set by a scan-based job, never by a person.</summary>
     Expired = 3
 }
