@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using VeOps.Core;
@@ -115,6 +115,7 @@ public class TeamPipelineTests
             new SessionEventSchedulingService(dbContext, new UnusedZoomClient(), new UnusedDiscordClient(), time, new TeamIntegrationState(NullLogger<TeamIntegrationState>.Instance), NullLogger<SessionEventSchedulingService>.Instance),
             new PaymentGenerationService(dbContext, new UnusedSquareClient(), time, new TeamIntegrationState(NullLogger<TeamIntegrationState>.Instance), NullLogger<PaymentGenerationService>.Instance),
             MessageRuleTestHarness.Create(dbContext, new UnusedEmailSender(), time),
+            new VeOps.Core.Booking.BookingNotificationService(dbContext, new UnusedEmailSender(), new TeamIntegrationState(NullLogger<TeamIntegrationState>.Instance), time, appOptions, NullLogger<VeOps.Core.Booking.BookingNotificationService>.Instance),
             new JobRunHistoryLogger(dbContext, NullLogger<JobRunHistoryLogger>.Instance));
     }
 
@@ -145,8 +146,12 @@ public class TeamPipelineTests
         "ExamResultSync",
         "SessionEventScheduling",
         "PaymentGeneration",
-        "RegistrationConfirmation"
+        "RegistrationConfirmation",
+        "BookingEmails"
     ];
+
+    /// <summary>A session's refresh button has no business mailing about booking requests, which belong to no session yet (#580).</summary>
+    private static readonly string[] SessionScopedSteps = [.. ExpectedSteps.Where(s => s != "BookingEmails")];
 
     // ---- Membership and order --------------------------------------------------------------------
 
@@ -257,7 +262,7 @@ public class TeamPipelineTests
 
         await CreatePipeline(dbContext).RunAsync(team, "Manual", session.Id, CancellationToken.None);
 
-        var expected = ExpectedSteps.Select(s => "Manual" + s).ToArray();
+        var expected = SessionScopedSteps.Select(s => "Manual" + s).ToArray();
         var actual = await StepNamesAsync(dbContext);
         Assert.Equal(expected, actual);
     }
