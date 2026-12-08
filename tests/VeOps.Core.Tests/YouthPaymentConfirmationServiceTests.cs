@@ -73,8 +73,12 @@ public class YouthPaymentConfirmationServiceTests
         return new AppDbContext(options);
     }
 
-    private static YouthPaymentConfirmationService CreateService(AppDbContext dbContext, ISquareClient square) =>
-        new(dbContext, square, new FixedTimeProvider(Now), new TeamIntegrationState(NullLogger<TeamIntegrationState>.Instance), NullLogger<YouthPaymentConfirmationService>.Instance);
+    private static YouthPaymentConfirmationService CreateService(AppDbContext dbContext, ISquareClient square)
+    {
+        var integrationState = new TeamIntegrationState(NullLogger<TeamIntegrationState>.Instance);
+        var waiver = new PaymentWaiverService(dbContext, square, new FixedTimeProvider(Now), integrationState, NullLogger<PaymentWaiverService>.Instance);
+        return new(dbContext, square, waiver, new FixedTimeProvider(Now), integrationState, NullLogger<YouthPaymentConfirmationService>.Instance);
+    }
 
     /// <summary>Seeds a Team with Square configured, a youth-program Vec, a FeeConfiguration with a
     /// $5 youth rate (unless overridden), and an Unpaid InitialExam Payment with a standard $15
@@ -469,5 +473,61 @@ public class YouthPaymentConfirmationServiceTests
 
         Assert.Equal(["link-old"], crashingSquare.DeletedPaymentLinkIds);
         Assert.Empty(retrySquare.DeletedPaymentLinkIds);
+    }
+
+    // ---- A youth rate of $0 (CAVEC) ----------------------------------------------------------------
+    // Square cannot usefully be asked for a $0 link, and an Unpaid $0 payment would sit waiting for a
+    // payment that never comes. A $0 youth rate waives the fee instead.
+
+    [Fact]
+    public async Task ConfirmAsync_ZeroYouthRate_WaivesTheFeeInsteadOfAskingSquareForAZeroLink()
+    {
+        await using var dbContext = CreateContext();
+        var (_, payment, token) = await SeedAsync(dbContext, youthExamFeeAmount: 0m);
+        var square = new FakeSquareClient();
+
+        var result = await CreateService(dbContext, square).ConfirmAsync(token, declaredUnder13: true, coppaFormSent: true, CancellationToken.None);
+
+        Assert.Equal(YouthConfirmationOutcome.Waived, result.Outcome);
+        Assert.Null(result.RedirectUrl);
+        Assert.Empty(square.CreateCalls);
+        Assert.Equal(["link-old"], square.DeletedPaymentLinkIds);
+        var saved = dbContext.Payments.Include(p => p.Candidate).Single();
+        Assert.Equal(PaymentStatus.NotApplicable, saved.Status);
+        Assert.Equal(0m, saved.Amount);
+        Assert.Null(saved.PaymentLinkUrl);
+        // The declarations are facts about the candidate whatever happens to the fee.
+        Assert.True(saved.Candidate.DeclaredUnder13);
+        Assert.NotNull(saved.Candidate.CoppaFormSentConfirmedUtc);
+        var audit = Assert.Single(dbContext.AuditLogs, a => a.Action == "PaymentWaived");
+        Assert.Null(audit.UserId);
+        Assert.Contains("Youth", audit.Details);
+    }
+
+    [Fact]
+    public async Task ConfirmAsync_ZeroYouthRate_WithSquareNotConfigured_ChangesNothingButStillRecordsTheDeclaration()
+    {
+        await using var dbContext = CreateContext();
+        var (_, payment, token) = await SeedAsync(dbContext, squareConfigured: false, youthExamFeeAmount: 0m);
+
+        var result = await CreateService(dbContext, new FakeSquareClient()).ConfirmAsync(token, declaredUnder13: false, coppaFormSent: false, CancellationToken.None);
+
+        Assert.Equal(YouthConfirmationOutcome.SquareNotConfigured, result.Outcome);
+        var saved = dbContext.Payments.Include(p => p.Candidate).Single();
+        Assert.Equal(PaymentStatus.Unpaid, saved.Status);
+        Assert.Equal(15m, saved.Amount);
+        Assert.False(saved.Candidate.DeclaredUnder13);
+    }
+
+    [Fact]
+    public async Task CheckEligibility_ZeroYouthRate_StillShowsTheConfirmationForm()
+    {
+        await using var dbContext = CreateContext();
+        var (_, _, token) = await SeedAsync(dbContext, youthExamFeeAmount: 0m);
+
+        var eligibility = await CreateService(dbContext, new FakeSquareClient()).CheckEligibilityAsync(token, CancellationToken.None);
+
+        // $0 is a configured rate, unlike a blank one: the candidate still has to attest to being a youth.
+        Assert.Equal(YouthConfirmationOutcome.Success, eligibility.Outcome);
     }
 }
