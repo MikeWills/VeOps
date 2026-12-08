@@ -1382,6 +1382,12 @@ namespace VeOps.Core.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(30);
 
+                    b.Property<string>("SessionApplicantNotes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SessionPublicNotes")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SmtpHost")
                         .HasColumnType("TEXT");
 

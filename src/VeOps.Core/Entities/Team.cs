@@ -25,6 +25,17 @@ public class Team
     /// <summary>Per-team override of the global ExamToolsOptions.BaseUrl appsettings default (e.g. a dev team running against https://examtools.dev while others run against https://alpha.exam.tools from the same deployment) — null means "use the global default." See docs/examtools-api.md.</summary>
     public string? ExamToolsBaseUrl { get; set; }
 
+    /// <summary>
+    /// Markdown for ExamTools' "Publicly visible notes" box (<c>notes</c> on the session definition),
+    /// sent unchanged on every session this app creates (#580, Phase 2). The same text goes on every
+    /// session a team runs, so it is held once here rather than typed per session. Null leaves the box
+    /// empty. Never applied to a session that already exists.
+    /// </summary>
+    public string? SessionPublicNotes { get; set; }
+
+    /// <summary>Markdown for ExamTools' "Notes for applicant (email)" box (<c>emailText</c>). See <see cref="SessionPublicNotes"/>.</summary>
+    public string? SessionApplicantNotes { get; set; }
+
     // Zoom credentials — nullable. Unlike ExamTools/Square/Email, this team's own separate Zoom
     // subscription/S2S OAuth app (confirmed with the user — not shared across teams).
     public string? ZoomAccountId { get; set; }
