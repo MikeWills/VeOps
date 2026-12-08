@@ -125,6 +125,33 @@ public static class ActionOutcomes
     /// </summary>
     public static ActionOutcome BlankFrn() => new(false, "FRN cannot be blank.");
 
+    /// <summary>
+    /// Repricing an unpaid payment onto its session's current fee (docs/vec-change.md). Success points
+    /// at Resend confirmation because the email the candidate already holds carries the link that was
+    /// just deleted; <see cref="RepriceOutcome.LinkPending"/> is reported as a failure on purpose — the
+    /// price is changed but there is no new link yet, which is a state somebody needs to look at.
+    /// </summary>
+    public static ActionOutcome RepricePayment(RepriceOutcome outcome, decimal newAmount) => outcome switch
+    {
+        RepriceOutcome.Success => new(true,
+            $"Payment repriced to {Usd.Format(newAmount)} and a new payment link was made. The link in the email the candidate already has no longer works — use Resend confirmation to send the new one."),
+        RepriceOutcome.LinkPending => new(false,
+            $"Payment repriced to {Usd.Format(newAmount)}, but Square would not make the new link just now. The candidate has no working link until it retries on the next automatic check; Resend confirmation after that."),
+        RepriceOutcome.NotUnpaid => new(false, "Only an unpaid payment can be repriced. For one that was paid, issue a refund instead."),
+        RepriceOutcome.AlreadyCurrent => new(false, "This payment already matches the session's fee, or is at the youth rate."),
+        RepriceOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team, so the existing payment link cannot be replaced. Nothing was changed."),
+        _ => new(false, "Payment not found.")
+    };
+
+    /// <summary>Waiving an unpaid payment (a veteran, or anyone the team does not charge). Says what happens to the candidate's link, because the email they already hold still carries it.</summary>
+    public static ActionOutcome WaiveFee(WaiveOutcome outcome) => outcome switch
+    {
+        WaiveOutcome.Success => new(true, "Fee waived. The candidate owes nothing, and their payment link no longer works."),
+        WaiveOutcome.NotUnpaid => new(false, "Only an unpaid payment can be waived. For one that was paid, issue a refund instead."),
+        WaiveOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team, so the existing payment link cannot be removed. Nothing was changed."),
+        _ => new(false, "Payment not found.")
+    };
+
     public static ActionOutcome MarkPaid(CandidateActionResult result) =>
         Candidate(result, "Payment marked paid.", "Could not mark payment paid.");
 

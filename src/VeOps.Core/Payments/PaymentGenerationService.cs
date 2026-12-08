@@ -241,6 +241,102 @@ public class PaymentGenerationService(
         return payment;
     }
 
+    /// <summary>
+    /// Moves one <b>unpaid</b> payment onto its session's current fee: deletes the old Square link,
+    /// sets the amount, and issues a new link — the youth-rate confirmation's pattern, driven by a
+    /// person instead of by the candidate. Built for a VEC switch, where a candidate who registered
+    /// before the change is holding an unpaid link at the old VEC's amount (docs/vec-change.md).
+    ///
+    /// <para><b>Nothing moves unless the old link can be removed.</b> A payment with a link needs
+    /// Square reachable first; otherwise the amount here would say $5 while the candidate's live link
+    /// still charges $15. Once the old link is gone the change is committed even if the new link
+    /// fails — <see cref="RunAsync"/>'s link pass picks the payment up on the next poll because
+    /// <c>PaymentLinkUrl</c> is null again — and the caller is told, since the candidate has no
+    /// working link in the meantime and the confirmation email that carried the old one is now dead.
+    /// Sending them the new link is the existing Resend confirmation action.</para>
+    /// </summary>
+    public async Task<RepriceOutcome> RepriceUnpaidPaymentAsync(int paymentId, int userId, CancellationToken cancellationToken)
+    {
+        var payment = await dbContext.Payments
+            .Include(p => p.Candidate).ThenInclude(c => c.Session).ThenInclude(s => s.FeeConfiguration)
+            .Include(p => p.Candidate).ThenInclude(c => c.Session).ThenInclude(s => s.Team)
+            .FirstOrDefaultAsync(p => p.Id == paymentId, cancellationToken);
+        if (payment is null)
+        {
+            return RepriceOutcome.NotFound;
+        }
+
+        if (payment.Status != PaymentStatus.Unpaid)
+        {
+            return RepriceOutcome.NotUnpaid;
+        }
+
+        var session = payment.Candidate.Session;
+        if (PaymentRepricing.TargetAmount(payment, session.FeeConfiguration) is not { } target)
+        {
+            return RepriceOutcome.AlreadyCurrent;
+        }
+
+        var team = session.Team;
+        var squareUsable = integrationState.ShouldCall(team, TeamIntegration.Square, "repricing a payment link")
+                           && team.IsSquareConfigured;
+        var hasLiveLink = payment.SquarePaymentLinkId is not null || payment.PaymentLinkUrl is not null;
+        if (hasLiveLink && !squareUsable)
+        {
+            return RepriceOutcome.SquareNotConfigured;
+        }
+
+        var oldAmount = payment.Amount;
+        if (hasLiveLink)
+        {
+            if (payment.SquarePaymentLinkId is not null)
+            {
+                try
+                {
+                    await squareClient.DeletePaymentLinkAsync(team.ToSquareCredentials(), payment.SquarePaymentLinkId, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    // Best-effort, as in the youth-rate switch: an orphaned old-rate link left live in
+                    // Square is a manually cleanable inconvenience, not a reason to leave the
+                    // candidate on the wrong amount.
+                    logger.LogWarning(ex, "Failed to delete old Square payment link {SquarePaymentLinkId} for Payment {PaymentId} while repricing — continuing",
+                        payment.SquarePaymentLinkId, payment.Id);
+                }
+            }
+
+            // The old link's key must go with it: the new call needs one Square has never seen, or it
+            // would replay the old-amount link straight back.
+            payment.SquarePaymentLinkId = null;
+            payment.SquareIdempotencyKey = null;
+            payment.PaymentLinkUrl = null;
+            payment.SquarePaymentReferenceId = null;
+        }
+
+        payment.Amount = target;
+        dbContext.AddAuditLog(userId, "PaymentRepriced", nameof(Payment), payment.Id,
+            $"Unpaid payment repriced from {Usd.Format(oldAmount)} to {Usd.Format(target)} to match the session's current fee schedule.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: team.Id);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (!squareUsable || session.Status != SessionStatus.Active)
+        {
+            return RepriceOutcome.LinkPending;
+        }
+
+        try
+        {
+            await GenerateLinkAsync(team.ToSquareCredentials(), payment, session.Title, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return RepriceOutcome.Success;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Repriced Payment {PaymentId} to {Amount} but Square would not issue the new link — the next poll will retry", payment.Id, target);
+            return RepriceOutcome.LinkPending;
+        }
+    }
+
     private async Task GenerateLinkAsync(SquareCredentials credentials, Payment payment, string sessionTitle, CancellationToken cancellationToken)
     {
         var itemName = payment.Reason == PaymentReason.Retest

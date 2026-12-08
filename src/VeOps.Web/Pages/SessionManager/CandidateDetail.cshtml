@@ -230,6 +230,10 @@
                             }
                         </div>
                     }
+                    @if (payment.CanReprice)
+                    {
+                        <span class="mismatch-tag" title="This payment still carries the amount from before the session's fee changed.">Session fee is now @payment.RepriceTargetLine</span>
+                    }
                     @if (payment.RefundBlockedReason is not null)
                     {
                         <span class="mono" style="font-size:.85em;color:var(--ink-soft)">@payment.RefundBlockedReason</span>
@@ -255,6 +259,17 @@
                                 <input type="hidden" name="paymentId" value="@payment.Id" />
                                 <button type="submit" class="item" disabled="@(!payment.CanMarkPaid)">Mark paid manually</button>
                             </form>
+                            @if (payment.CanReprice)
+                            {
+                                <form method="post" asp-page-handler="RepricePayment">
+                                    <input type="hidden" name="paymentId" value="@payment.Id" />
+                                    <button type="submit" class="item" title="The session's fee is now @payment.RepriceTargetLine. Replaces this payment's link; the candidate then needs the new one (Resend confirmation).">Reprice to @payment.RepriceTargetLine</button>
+                                </form>
+                            }
+                            @if (payment.CanWaive)
+                            {
+                                <button type="button" class="item" data-open-modal="waiveFeeModal-@payment.Id">Waive fee…</button>
+                            }
                             <button type="button" class="item" data-open-modal="issueRefundModal-@payment.Id" disabled="@(!payment.CanRefund)">Refund…</button>
                         </div>
                     }
@@ -332,6 +347,34 @@ else
 
     @foreach (var payment in c.Payments)
     {
+        @* The waive-fee modal. Rendered only for an unpaid payment, like the refund modal below, and
+           it insists on a reason: that sentence is the only record of why this person was not charged. *@
+        @if (payment.CanWaive)
+        {
+            <div class="modal-backdrop" id="waiveFeeModal-@payment.Id">
+                <div class="modal">
+                    <h3>Waive fee</h3>
+                    <p>
+                        The candidate will owe nothing for this payment (<strong>@payment.AmountLine</strong>),
+                        and their payment link will stop working. Their confirmation email is not changed, so
+                        tell them they do not need to pay.
+                    </p>
+                    <form method="post" asp-page-handler="WaiveFee">
+                        <input type="hidden" name="paymentId" value="@payment.Id" />
+                        <div class="field">
+                            <label for="waive-reason-@payment.Id">Reason</label>
+                            <input id="waive-reason-@payment.Id" name="reason" maxlength="200" required placeholder="Veteran" />
+                            <span class="mono" style="font-size:.85em;color:var(--ink-soft)">Kept in the audit log only, not on the candidate's record.</span>
+                        </div>
+                        <div class="modal-actions">
+                            <button type="button" class="btn-secondary btn-sm" data-close-modal>Cancel</button>
+                            <button type="submit" class="btn-primary btn-sm">Waive fee</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+
         @* The refund modal (#375). Rendered only where it can be used, rather than always present
            with a disabled trigger: this form moves money, and a modal that cannot be reached is a modal
            whose form cannot be posted by hand either. *@

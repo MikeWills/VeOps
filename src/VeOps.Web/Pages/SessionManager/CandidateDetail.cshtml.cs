@@ -32,6 +32,8 @@ public class CandidateDetailModel(
     CandidateActionService candidateActionService,
     CandidateNotificationService candidateNotificationService,
     RefundService refundService,
+    PaymentGenerationService paymentGenerationService,
+    PaymentWaiverService paymentWaiverService,
     TimeProvider timeProvider) : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -130,6 +132,51 @@ public class CandidateDetailModel(
         return RedirectToPage(new { id = Id });
     }
 
+    /// <summary>
+    /// Moves an unpaid payment onto the session's current fee schedule — the follow-up to a VEC
+    /// switch, where a candidate registered before the change is still holding a link at the old
+    /// VEC's amount. Re-decided in Core; the button only decides whether it is worth offering.
+    /// </summary>
+    public async Task<IActionResult> OnPostRepricePaymentAsync(int paymentId)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+        if (!await PaymentBelongsToCandidateAsync(paymentId)) return Forbid();
+
+        var target = await dbContext.Payments
+            .Where(p => p.Id == paymentId)
+            .Select(p => p.Candidate.Session.FeeConfiguration.ExamFeeAmount)
+            .FirstOrDefaultAsync();
+        Apply(ActionOutcomes.RepricePayment(
+            await paymentGenerationService.RepriceUnpaidPaymentAsync(paymentId, auth.Value.User.Id, CancellationToken.None),
+            target ?? 0m));
+        return RedirectToPage(new { id = Id });
+    }
+
+    /// <summary>
+    /// Marks an unpaid payment as owing nothing — a veteran, or anyone else the team does not charge.
+    /// A reason is required and goes in the audit log only: it is deliberately not stored on the
+    /// candidate, since "veteran" is sensitive and a waiver with no recorded reason is just a payment
+    /// that quietly stopped being owed.
+    /// </summary>
+    public async Task<IActionResult> OnPostWaiveFeeAsync(int paymentId, string? reason)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+        if (!await PaymentBelongsToCandidateAsync(paymentId)) return Forbid();
+
+        reason = reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            Apply(new ActionOutcome(false, "Enter a reason for waiving the fee."));
+            return RedirectToPage(new { id = Id });
+        }
+
+        Apply(ActionOutcomes.WaiveFee(
+            await paymentWaiverService.WaiveAsync(paymentId, auth.Value.User.Id, reason.Length > 200 ? reason[..200] : reason, CancellationToken.None)));
+        return RedirectToPage(new { id = Id });
+    }
+
     public async Task<IActionResult> OnPostCreateRetestPaymentAsync()
     {
         var auth = await AuthorizeAsync();
@@ -200,6 +247,7 @@ public class CandidateDetailModel(
 
         var candidate = await dbContext.Candidates
             .Include(c => c.Session).ThenInclude(s => s.Vec)
+            .Include(c => c.Session).ThenInclude(s => s.FeeConfiguration)
             .Include(c => c.ResultMarkedByUser)
             .Include(c => c.Payments).ThenInclude(p => p.Refunds)
             // The hand-composed sends behind this candidate's Email history (#144).
@@ -284,7 +332,7 @@ public class CandidateDetailModel(
             Tested: candidate.Tested,
             HasFelonyDisclosure: isWithdrawn ? null : candidate.HasFelonyDisclosure,
             Payments: candidate.Payments.OrderByDescending(p => p.CreatedUtc)
-                .Select(p => ToPaymentRow(p, timeProvider.GetUtcNow().UtcDateTime)).ToList(),
+                .Select(p => ToPaymentRow(p, candidate.Session.FeeConfiguration, timeProvider.GetUtcNow().UtcDateTime)).ToList(),
             EmailHistory: CandidateEmailHistoryFormatter.Build(candidate, ruleSends),
             OtherAttempts: otherAttempts,
             CanResendConfirmation: can.CanResendConfirmation,
@@ -303,8 +351,9 @@ public class CandidateDetailModel(
     private static string? FormatUtcOrNull(DateTime? value) =>
         EasternTimeFormatter.Format(value, "M/d/yyyy h:mm tt");
 
-    private static PaymentRow ToPaymentRow(Payment payment, DateTime nowUtc)
+    private static PaymentRow ToPaymentRow(Payment payment, FeeConfiguration sessionFee, DateTime nowUtc)
     {
+        var repriceTarget = PaymentRepricing.TargetAmount(payment, sessionFee);
         var (chipClass, chipLabel) = SessionChips.Payment(payment.Status);
 
         var amountMismatchLine = payment.AmountMismatchFlaggedUtc is not null
@@ -336,7 +385,10 @@ public class CandidateDetailModel(
             RefundBlockedReason(eligibility.Blocker),
             eligibility.RemainingUsd,
             Usd.Raw(eligibility.RemainingUsd),
-            [.. payment.Refunds.OrderByDescending(r => r.RequestedUtc).Select(ToRefundRow)]);
+            [.. payment.Refunds.OrderByDescending(r => r.RequestedUtc).Select(ToRefundRow)],
+            repriceTarget is not null,
+            repriceTarget is { } t ? Usd.Format(t) : null,
+            payment.Status == PaymentStatus.Unpaid);
     }
 
     /// <summary>
@@ -441,7 +493,13 @@ public class CandidateDetailModel(
         decimal RemainingRefundableUsd,
         /// <summary>The same number as a plain "12.50" for the amount input's value — Usd.Raw, never a bare :F2, which renders "12,50" under a comma-decimal culture and then fails to parse back.</summary>
         string RemainingRefundableRaw,
-        IReadOnlyList<RefundRow> Refunds);
+        IReadOnlyList<RefundRow> Refunds,
+        /// <summary>Unpaid and out of step with the session's fee schedule — offered a Reprice. Re-decided in Core (<see cref="PaymentRepricing"/>).</summary>
+        bool CanReprice,
+        /// <summary>What Reprice would change it to, for the confirmation line. Null when CanReprice is false.</summary>
+        string? RepriceTargetLine,
+        /// <summary>Unpaid, so the fee can still be waived. Re-decided in Core (<see cref="PaymentWaiverService"/>).</summary>
+        bool CanWaive);
 
     /// <param name="FailureDetail">Square's reason, shown only on a rejected or failed refund.</param>
     public record RefundRow(

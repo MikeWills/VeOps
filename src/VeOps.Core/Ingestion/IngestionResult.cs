@@ -8,6 +8,12 @@ public class IngestionResult
     public int SessionsFlaggedForReview { get; set; }
     public int SessionsCancelled { get; set; }
 
+    /// <summary>Sessions moved to a different VEC (and its fee schedule) because ExamTools now reports one — see ApplyVecChangeAsync.</summary>
+    public int SessionsVecChanged { get; set; }
+
+    /// <summary>Sessions whose VEC changed in ExamTools but could not be followed (no VEC row, no fee, or a payment link already exists) — non-zero needs a person.</summary>
+    public int SessionsVecChangeBlocked { get; set; }
+
     /// <summary>Sessions ExamTools reported closed for the first time this run — see Session.ExamToolsClosedUtc.</summary>
     public int SessionsClosedByExamTools { get; set; }
     public int SessionsSkippedNoConfig { get; set; }
@@ -29,7 +35,7 @@ public class IngestionResult
     public override string ToString() =>
         $"sessions: +{SessionsAdded} rescheduled {SessionsRescheduled} flagged {SessionsFlaggedForReview} " +
         $"cancelled {SessionsCancelled} closed(ExamTools) {SessionsClosedByExamTools} skipped(no config) {SessionsSkippedNoConfig} " +
-        $"vec-submitted {SessionsMarkedVecSubmitted}; " +
+        $"vec-submitted {SessionsMarkedVecSubmitted} vec-changed {SessionsVecChanged} vec-change-blocked {SessionsVecChangeBlocked}; " +
         $"candidates: +{CandidatesAdded} updated {CandidatesUpdated} withdrew {CandidatesWithdrawn} assumed-granted {CandidatesAssumedGranted} " +
         $"sessions failed {SessionsFailedCandidateSync}";
 }

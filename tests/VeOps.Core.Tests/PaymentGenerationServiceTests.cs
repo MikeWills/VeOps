@@ -576,4 +576,181 @@ public class PaymentGenerationServiceTests
         Assert.NotNull(dbContext.Payments.Single(p => p.CandidateId == candidateA.Id).PaymentLinkUrl);
         Assert.Null(dbContext.Payments.Single(p => p.CandidateId == candidateB.Id).PaymentLinkUrl);
     }
+
+    // ---- Repricing an unpaid payment after the session's fee schedule changed ----------------------
+    // A payment copies its amount from the session's fee schedule when it is created and never
+    // follows it afterwards. When a team switches VEC (ARRL $15 -> CAVEC $5) a candidate already
+    // registered holds an unpaid link at the old amount, so a person reprices it.
+
+    /// <summary>Gives the candidate's session a new fee schedule, as the VEC-change follow-up does.</summary>
+    private static async Task MoveSessionToFeeAsync(AppDbContext dbContext, Candidate candidate, decimal examFee, decimal? youthFee = null)
+    {
+        var session = await dbContext.Sessions.Include(s => s.FeeConfiguration).SingleAsync(s => s.Id == candidate.SessionId);
+        var newFee = new FeeConfiguration
+        {
+            VecId = session.VecId,
+            EffectiveDate = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc),
+            FeeCollectionEnabled = true,
+            ExamFeeAmount = examFee,
+            YouthExamFeeAmount = youthFee,
+            CreatedByUserId = session.FeeConfiguration.CreatedByUserId,
+            CreatedUtc = Now
+        };
+        session.FeeConfiguration = newFee;
+        await dbContext.SaveChangesAsync();
+    }
+
+    private static async Task<Payment> SeedLinkedPaymentAsync(AppDbContext dbContext, Candidate candidate, decimal amount = 15m)
+    {
+        var payment = new Payment
+        {
+            CandidateId = candidate.Id,
+            Reason = PaymentReason.InitialExam,
+            Amount = amount,
+            Status = PaymentStatus.Unpaid,
+            PaymentLinkUrl = "https://square.link/u/old",
+            SquarePaymentLinkId = "link-old",
+            SquarePaymentReferenceId = "order-old",
+            SquareIdempotencyKey = "old-key",
+            CreatedUtc = Now
+        };
+        dbContext.Payments.Add(payment);
+        await dbContext.SaveChangesAsync();
+        return payment;
+    }
+
+    [Fact]
+    public async Task Reprice_UnpaidPaymentWithALink_ReplacesTheLinkAtTheNewFee()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedLinkedPaymentAsync(dbContext, candidate);
+        await MoveSessionToFeeAsync(dbContext, candidate, examFee: 5m);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, userId: 7, CancellationToken.None);
+
+        Assert.Equal(RepriceOutcome.Success, outcome);
+        Assert.Equal(["link-old"], square.DeletedPaymentLinkIds);
+        var call = Assert.Single(square.Calls);
+        Assert.Equal(5m, call.AmountUsd);
+        Assert.NotEqual("old-key", call.IdempotencyKey); // a key Square has seen would replay the old $15 link
+        var saved = dbContext.Payments.Single();
+        Assert.Equal(5m, saved.Amount);
+        Assert.Equal(PaymentStatus.Unpaid, saved.Status);
+        Assert.NotEqual("https://square.link/u/old", saved.PaymentLinkUrl);
+        Assert.NotEqual("link-old", saved.SquarePaymentLinkId);
+        var audit = Assert.Single(dbContext.AuditLogs, a => a.Action == "PaymentRepriced");
+        Assert.Equal(7, audit.UserId);
+        Assert.Equal(payment.Id, audit.EntityId);
+        Assert.Contains("$15.00", audit.Details);
+        Assert.Contains("$5.00", audit.Details);
+    }
+
+    [Fact]
+    public async Task Reprice_PaymentAlreadyAtTheSessionFee_ChangesNothing()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team, examFeeAmount: 15m);
+        var payment = await SeedLinkedPaymentAsync(dbContext, candidate, amount: 15m);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RepriceOutcome.AlreadyCurrent, outcome);
+        Assert.Empty(square.DeletedPaymentLinkIds);
+        Assert.Empty(square.Calls);
+        Assert.Equal("link-old", dbContext.Payments.Single().SquarePaymentLinkId);
+    }
+
+    [Fact]
+    public async Task Reprice_APaymentAtTheYouthRate_IsLeftAlone()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedLinkedPaymentAsync(dbContext, candidate, amount: 5m);
+        await MoveSessionToFeeAsync(dbContext, candidate, examFee: 20m, youthFee: 5m);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, 7, CancellationToken.None);
+
+        // A candidate who confirmed the youth rate is already on the discounted fee; "fixing" it to the
+        // standard rate would overcharge them.
+        Assert.Equal(RepriceOutcome.AlreadyCurrent, outcome);
+        Assert.Empty(square.Calls);
+        Assert.Equal(5m, dbContext.Payments.Single().Amount);
+    }
+
+    [Fact]
+    public async Task Reprice_APaidPayment_IsRefusedAndNothingIsTouched()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedLinkedPaymentAsync(dbContext, candidate);
+        payment.Status = PaymentStatus.Paid;
+        await dbContext.SaveChangesAsync();
+        await MoveSessionToFeeAsync(dbContext, candidate, examFee: 5m);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RepriceOutcome.NotUnpaid, outcome);
+        Assert.Empty(square.DeletedPaymentLinkIds);
+        Assert.Empty(square.Calls);
+        Assert.Equal(15m, dbContext.Payments.Single().Amount);
+    }
+
+    [Fact]
+    public async Task Reprice_WhenSquareIsNotConfigured_ChangesNothing()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext, squareConfigured: false);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedLinkedPaymentAsync(dbContext, candidate);
+        await MoveSessionToFeeAsync(dbContext, candidate, examFee: 5m);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, 7, CancellationToken.None);
+
+        // The old link is live in Square and cannot be deleted, so the amount here must not move
+        // either: the app would say $5 while the candidate's link still charges $15.
+        Assert.Equal(RepriceOutcome.SquareNotConfigured, outcome);
+        Assert.Equal(15m, dbContext.Payments.Single().Amount);
+        Assert.Equal("link-old", dbContext.Payments.Single().SquarePaymentLinkId);
+        Assert.Empty(dbContext.AuditLogs);
+    }
+
+    [Fact]
+    public async Task Reprice_WhenTheNewLinkFails_KeepsTheNewAmountAndTheNextPollMintsTheLink()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedLinkedPaymentAsync(dbContext, candidate);
+        await MoveSessionToFeeAsync(dbContext, candidate, examFee: 5m);
+        var square = new FakeSquareClient { ThrowOnNextCall = new HttpRequestException("Square is down") };
+
+        var outcome = await CreateService(dbContext, square).RepriceUnpaidPaymentAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RepriceOutcome.LinkPending, outcome);
+        var saved = dbContext.Payments.Single();
+        Assert.Equal(5m, saved.Amount);
+        Assert.Null(saved.PaymentLinkUrl); // the old $15 link is gone and no new one exists yet
+
+        var run = await CreateService(dbContext, new FakeSquareClient()).RunAsync(team, CancellationToken.None);
+        Assert.Equal(1, run.LinksGenerated);
+        Assert.NotNull(dbContext.Payments.Single().PaymentLinkUrl);
+    }
+
+    [Fact]
+    public async Task Reprice_UnknownPayment_IsNotFound()
+    {
+        await using var dbContext = CreateContext();
+        var outcome = await CreateService(dbContext, new FakeSquareClient()).RepriceUnpaidPaymentAsync(999, 7, CancellationToken.None);
+        Assert.Equal(RepriceOutcome.NotFound, outcome);
+    }
 }
