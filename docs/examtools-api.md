@@ -246,6 +246,14 @@ constraint in CLAUDE.md).
   non-200 status with a JSON body, unlike login, which answers 200 with an error body. Only this one
   error was probed; other validation failures were not.
 
+### Linking to a session in ExamTools' own web app (2026-12-08)
+
+A session's management page is `{host}/ve/sessions/{session _id}/` (for example `https://exam.tools/ve/sessions/<id>/`),
+the page a Session Manager works a session from. `ExamToolsLinks.SessionUrl` builds it on the team's own host
+(`Team.ExamToolsBaseUrl`, else the deployment default) so a team on examtools.dev links to examtools.dev, and returns
+null for a host that is not http(s). The session page shows it as "ExamTools — Open session", in a new tab. The public
+sign-up page for the same session is `{host}/{session _id}`; that is the page candidates see, not this one.
+
 ### Reading a definition, and the two text boxes (verified 2026-12-08, read-only, live MARC session)
 
 - `GET /api/veUser/addEditSession/{sessionDef._id}` returns the session definition as the edit form loads it. The

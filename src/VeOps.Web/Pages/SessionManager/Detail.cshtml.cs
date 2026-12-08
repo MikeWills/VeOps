@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using VeOps.Core;
 using VeOps.Core.Authorization;
 using VeOps.Core.CandidateActions;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
+using VeOps.Core.ExamTools;
 using VeOps.Core.Ingestion;
 using VeOps.Core.Notifications;
 using VeOps.Core.Sessions;
@@ -48,6 +50,7 @@ public class DetailModel(
     VecSubmissionService vecSubmissionService,
     ManualCandidateRefreshService manualRefreshService,
     VeAttendanceAuditService attendanceAuditService,
+    IOptions<ExamToolsOptions> examToolsOptions,
     TimeProvider timeProvider) : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -446,6 +449,7 @@ public class DetailModel(
             session.Vec.Name,
             session.ZoomJoinUrl,
             discordEventUrl,
+            ExamToolsLinks.ForSession(session.Team, examToolsOptions.Value.BaseUrl, session.ExamToolsSessionId),
             feeLine,
             Usd.Format(feeSummary.TotalCollected),
             Usd.Format(feeSummary.TotalRetained),
@@ -583,6 +587,8 @@ public class DetailModel(
         string VecName,
         string? ZoomJoinUrl,
         string? DiscordEventUrl,
+        /// <summary>This session's own page in ExamTools, on the team's host; null when that host is not a web address.</summary>
+        string? ExamToolsUrl,
         string FeeLine,
         string TotalCollectedLine,
         string TotalRetainedLine,
