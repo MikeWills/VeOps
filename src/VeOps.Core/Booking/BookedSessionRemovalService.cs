@@ -115,14 +115,28 @@ public class BookedSessionRemovalService(
                 continue;
             }
 
-            // The spare to remove: one with no registrations, and a definition to delete by.
-            var target = atStart
-                .Where(s => (s.ApplicantCount ?? 0) == 0 && !string.IsNullOrEmpty(s.SessionDef?.Id))
-                .OrderBy(s => s.Id, StringComparer.Ordinal)
-                .FirstOrDefault();
-            if (target is null)
+            // ExamTools gives back no id for what this app created, so with more than one session at a start
+            // there is no way to prove which is ours; deleting "the spare" could remove one a person made by
+            // hand. Delete only when exactly one session is there and nothing else needs it.
+            if (atStart.Count != 1 || needed.GetValueOrDefault(start) != 0)
             {
-                await CloseOutAsync(team, slot, now, "A candidate has registered for the session, so it was not removed. Contact them and delete it in ExamTools yourself.", cancellationToken);
+                await CloseOutAsync(team, slot, now, "More than one session is at this time in ExamTools, so this app cannot tell which one it made and did not remove any. Delete the right one there if it is no longer needed.", cancellationToken);
+                leftAlone++;
+                continue;
+            }
+
+            var target = atStart[0];
+            if (target.ApplicantCount != 0)
+            {
+                // Registered, or the count is missing: either way, not ours to delete on a guess.
+                await CloseOutAsync(team, slot, now, "A candidate has registered for the session, or ExamTools did not say how many have, so it was not removed. Check it in ExamTools and delete it there if it is no longer needed.", cancellationToken);
+                leftAlone++;
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(target.SessionDef?.Id))
+            {
+                await CloseOutAsync(team, slot, now, "ExamTools did not give an identifier for the session, so it was not removed. Delete it there if it is no longer needed.", cancellationToken);
                 leftAlone++;
                 continue;
             }

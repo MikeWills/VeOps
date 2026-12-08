@@ -18,6 +18,11 @@ namespace VeOps.Core.Migrations
                 nullable: false,
                 defaultValue: false);
 
+            // Slots that already have a session predate this column, so whether this app made the session or
+            // only found it there is unknown. Unknown must mean "never delete", not "ours".
+            migrationBuilder.Sql(
+                "UPDATE BookingRequestSlots SET ExamToolsSessionAdopted = 1 WHERE ExamToolsSessionCreatedUtc IS NOT NULL;");
+
             migrationBuilder.AddColumn<DateTime>(
                 name: "ExamToolsSessionClosedOutUtc",
                 table: "BookingRequestSlots",

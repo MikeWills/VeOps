@@ -358,9 +358,13 @@ Three things the first version of Phase 2 left out, built together because each 
   finish by hand:
   - only a session **this app created** — one it merely adopted (`ExamToolsSessionAdopted`) is never deleted, because it
     cannot prove it made it;
-  - **never** when a candidate has registered (the feed's applicant count), and never once the start has passed;
-  - never one another approved booking or a recurring-session date still needs: sessions at that start must outnumber
-    those, and of the spares the one with no registrations goes;
+  - **never** when a candidate has registered, **or when the feed gives no applicant count** (only an explicit `0` counts as
+    none), and never once the start has passed;
+  - never one another approved booking or a recurring-session date still needs, and **only when exactly one session is at
+    that start**. ExamTools returns no id for what this app creates, so with several sessions at one minute there is no
+    proof which is ours, and "delete the spare" could remove one a person made by hand; those are left, with a note;
+  - slots that already had a session when `ExamToolsSessionAdopted` was added were backfilled as adopted: their origin is
+    unknown, and unknown means never delete;
   - a session already gone is simply recorded as done.
   It is retry-safe the same way creation is: `ExamToolsSessionClosedOutUtc` is both the "needs a decision" filter and the
   guard, saved after each one; a crash between ExamTools accepting the delete and the marker only costs a second look,

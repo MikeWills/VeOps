@@ -172,7 +172,7 @@ public class BookedSessionRemovalServiceTests
     }
 
     [Fact]
-    public async Task TwoSessionsAtOneStart_WithOneOtherBooking_RemovesOnlyOne()
+    public async Task TwoSessionsAtOneStart_WithOneOtherBooking_AreBothLeftAlone_BecauseOursCannotBeTold()
     {
         var s = await CreateAsync();
         s.ExamTools.Sessions.Add(Listed("s1", "d1", Start));
@@ -182,12 +182,12 @@ public class BookedSessionRemovalServiceTests
 
         var result = await s.Service.RunAsync(s.Team, CancellationToken.None);
 
-        Assert.Equal(1, result.Removed);
-        Assert.Single(s.ExamTools.Deleted);
+        Assert.Empty(s.ExamTools.Deleted);
+        Assert.Equal(1, result.LeftAlone);
     }
 
     [Fact]
-    public async Task OfTwoSessionsAtOneStart_TheOneWithNoCandidateGoes()
+    public async Task OfTwoSessionsAtOneStart_NeitherGoes_TheAppCannotProveWhichItMade()
     {
         var s = await CreateAsync();
         s.ExamTools.Sessions.Add(Listed("s1", "d1", Start, applicants: 2));
@@ -196,7 +196,20 @@ public class BookedSessionRemovalServiceTests
 
         await s.Service.RunAsync(s.Team, CancellationToken.None);
 
-        Assert.Equal(["d2"], s.ExamTools.Deleted);
+        Assert.Empty(s.ExamTools.Deleted);
+    }
+
+    [Fact]
+    public async Task ASessionWhoseApplicantCountIsUnknown_IsLeftAlone()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Sessions.Add(Listed("s1", "d1", Start, applicants: null));
+        await AddSlotAsync(s);
+
+        var result = await s.Service.RunAsync(s.Team, CancellationToken.None);
+
+        Assert.Empty(s.ExamTools.Deleted);
+        Assert.Equal(1, result.LeftAlone);
     }
 
     [Fact]
