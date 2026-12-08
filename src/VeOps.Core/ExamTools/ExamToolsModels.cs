@@ -61,6 +61,29 @@ public class ExamToolsSessionDef
     public string? TeamLeadCallsign { get; set; }
 }
 
+/// <summary>
+/// One saved location of a team (<c>GET /api/teams/{teamObjectId}/locations</c>). Fields read from live
+/// data 2026-12-08. <c>type</c> is <c>bare</c> for an online entry and <c>full</c> for a physical
+/// address; only a physical one carries <c>addr</c> and a GeoJSON <c>location</c>.
+/// </summary>
+public class ExamToolsLocation
+{
+    [JsonPropertyName("_id")]
+    public required string Id { get; set; }
+
+    public string Type { get; set; } = "";
+    public string AddrName { get; set; } = "";
+    public string? Addr { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Zip { get; set; }
+
+    /// <summary>GeoJSON point, <c>{"type":"Point","coordinates":[lng,lat]}</c> (longitude first). Null for an online entry.</summary>
+    public System.Text.Json.Nodes.JsonNode? Location { get; set; }
+
+    public bool IsPhysical => string.Equals(Type, "full", StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>Response of GET /api/veUser/sessions/{id}/export/basic.json.</summary>
 public class ExamToolsApplicantExport
 {

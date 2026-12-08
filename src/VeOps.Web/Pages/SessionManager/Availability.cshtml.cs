@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Authorization;
 using VeOps.Core.Booking;
 using VeOps.Core.Data;
@@ -37,9 +38,14 @@ public class AvailabilityModel(
     [BindProperty]
     public TimeOnly? EndTime { get; set; }
 
+    /// <summary>The saved in-person location for these hours; empty means online.</summary>
+    [BindProperty]
+    public int? TeamLocationId { get; set; }
+
     public IReadOnlyList<(int Id, string Name)> AvailableTeams { get; private set; } = [];
     public int? ResolvedTeamId { get; private set; }
     public IReadOnlyList<(int Id, string Name)> LeadOptions { get; private set; } = [];
+    public IReadOnlyList<(int Id, string Name)> LocationOptions { get; private set; } = [];
     public IReadOnlyList<AvailabilityRow> Rows { get; private set; } = [];
     public string TimeZoneLabel { get; private set; } = string.Empty;
     public int CurrentUserId { get; private set; }
@@ -59,7 +65,7 @@ public class AvailabilityModel(
             return RedirectToPage(new { teamId = TeamId });
         }
 
-        var result = await availability.AddAsync(user, teamId, LeadUserId, date, start, end, HttpContext.RequestAborted);
+        var result = await availability.AddAsync(user, teamId, LeadUserId, date, start, end, HttpContext.RequestAborted, TeamLocationId);
 
         if (result.Outcome == AvailabilityOutcome.Forbidden)
         {
@@ -77,6 +83,7 @@ public class AvailabilityModel(
                 AvailabilityOutcome.EndNotAfterStart => "The end time must be after the start time.",
                 AvailabilityOutcome.DateInPast => "That date has already passed.",
                 AvailabilityOutcome.LeadNotOnTeam => "That person is not on this team.",
+                AvailabilityOutcome.LocationNotOnTeam => "That location is not one of this team's saved locations.",
                 AvailabilityOutcome.OverlapsLeadsOtherWindow => "That lead already has hours that overlap those times.",
                 _ => "That could not be added."
             };
@@ -115,6 +122,9 @@ public class AvailabilityModel(
 
         LeadOptions = await availability.GetLeadOptionsAsync(teamId, HttpContext.RequestAborted);
         Rows = await availability.ListUpcomingAsync(teamId, HttpContext.RequestAborted);
+        LocationOptions = await dbContext.TeamLocations.AsNoTracking()
+            .Where(l => l.TeamId == teamId).OrderBy(l => l.Name)
+            .Select(l => new ValueTuple<int, string>(l.Id, l.Name)).ToListAsync(HttpContext.RequestAborted);
 
         var zoneId = await availability.GetTimeZoneIdAsync(teamId, HttpContext.RequestAborted);
         TimeZoneLabel = zoneId == "America/New_York" ? "Eastern time" : zoneId;

@@ -14,7 +14,8 @@ public enum AvailabilityOutcome
     EndNotAfterStart,
     DateInPast,
     LeadNotOnTeam,
-    OverlapsLeadsOtherWindow
+    OverlapsLeadsOtherWindow,
+    LocationNotOnTeam
 }
 
 public record AvailabilityResult(AvailabilityOutcome Outcome, int? WindowId = null);
@@ -23,8 +24,10 @@ public record AvailabilityResult(AvailabilityOutcome Outcome, int? WindowId = nu
 /// The call sign ExamTools would be sent for this window's lead is missing — see
 /// <see cref="ExamToolsLeadCallsign"/>. Shown as a warning now so it is not discovered at approval.
 /// </param>
+/// <param name="LocationName">The saved in-person location (#575), or null for an online window.</param>
 public record AvailabilityRow(
-    int Id, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, int LeadUserId, string LeadName, bool CallSignMissing);
+    int Id, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, int LeadUserId, string LeadName, bool CallSignMissing,
+    string? LocationName = null);
 
 /// <summary>
 /// A team's availability schedule (#580). <b>Anyone who can work the team may add or delete any
@@ -35,7 +38,7 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
 {
     public async Task<AvailabilityResult> AddAsync(
         User actor, int teamId, int leadUserId, DateOnly date, TimeOnly start, TimeOnly end,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, int? teamLocationId = null)
     {
         if (!accessScope.CanView(actor, teamId))
         {
@@ -50,6 +53,13 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
         if (date < await TodayAsync(teamId, cancellationToken))
         {
             return new AvailabilityResult(AvailabilityOutcome.DateInPast);
+        }
+
+        // A place is only accepted if it is one of this team's own saved locations; null is online.
+        if (teamLocationId is { } locationId
+            && !await dbContext.TeamLocations.AnyAsync(l => l.Id == locationId && l.TeamId == teamId, cancellationToken))
+        {
+            return new AvailabilityResult(AvailabilityOutcome.LocationNotOnTeam);
         }
 
         var lead = await dbContext.Users.AsNoTracking()
@@ -75,7 +85,8 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
 
         var window = new AvailabilityWindow
         {
-            TeamId = teamId, LeadUserId = leadUserId, Date = date, StartTime = start, EndTime = end
+            TeamId = teamId, LeadUserId = leadUserId, Date = date, StartTime = start, EndTime = end,
+            TeamLocationId = teamLocationId
         };
         dbContext.AvailabilityWindows.Add(window);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -119,6 +130,7 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
         var today = await TodayAsync(teamId, cancellationToken);
         var windows = await dbContext.AvailabilityWindows.AsNoTracking()
             .Include(w => w.LeadUser).ThenInclude(u => u.ManagedByUser)
+            .Include(w => w.TeamLocation)
             .Where(w => w.TeamId == teamId && w.Date >= today)
             .ToListAsync(cancellationToken);
 
@@ -127,7 +139,7 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
             .OrderBy(w => w.Date).ThenBy(w => w.StartTime).ThenBy(w => w.LeadUser.Name)
             .Select(w => new AvailabilityRow(
                 w.Id, w.Date, w.StartTime, w.EndTime, w.LeadUserId, w.LeadUser.Name,
-                ExamToolsLeadCallsign.Resolve(w.LeadUser) is null))];
+                ExamToolsLeadCallsign.Resolve(w.LeadUser) is null, w.TeamLocation?.Name))];
     }
 
     /// <summary>Who may be put on a window: the team's own members, SystemAdmins excepted (they are not on a team's roster).</summary>

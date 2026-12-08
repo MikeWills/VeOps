@@ -145,6 +145,75 @@ public sealed class ExamToolsClient : IExamToolsClient, IDisposable
         _logger.LogInformation("Created a session in ExamTools for team {TeamId}", credentials.TeamId);
     }
 
+    /// <summary>
+    /// <c>DELETE /api/veUser/addEditSession/{definitionId}</c>. Same recovery as the create: an expired
+    /// cookie (401, a 403 with no ExamTools message, or a sign-in page) takes one forced re-login and one
+    /// retry; a 403 carrying ExamTools' own message is a refusal and is reported, not retried. A 404 is
+    /// "already gone" and counts as done.
+    /// </summary>
+    public async Task DeleteSessionAsync(ExamToolsCredentials credentials, string sessionDefinitionId, CancellationToken cancellationToken)
+    {
+        var relativeUrl = $"/api/veUser/addEditSession/{Uri.EscapeDataString(sessionDefinitionId)}";
+        var teamSession = GetOrCreateTeamSession(credentials.TeamId, credentials.BaseUrl);
+        await EnsureLoggedInAsync(teamSession, credentials, forceRelogin: false, cancellationToken);
+
+        async Task<(HttpResponseMessage Response, string Body)> SendAsync()
+        {
+            var r = await teamSession.HttpClient.DeleteAsync(relativeUrl, cancellationToken);
+            return (r, await r.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        var (response, body) = await SendAsync();
+        var refusal = response.StatusCode == HttpStatusCode.Forbidden ? TryReadErrorMessage(body) : null;
+        var signedOut = response.StatusCode == HttpStatusCode.Unauthorized
+                        || (response.StatusCode == HttpStatusCode.Forbidden && refusal is null);
+        if (signedOut || IsHtml(response, body))
+        {
+            _logger.LogInformation(
+                "ExamTools returned {StatusCode} for the session delete (team {TeamId}) — session cookie likely expired, re-authenticating",
+                (int)response.StatusCode, credentials.TeamId);
+            await EnsureLoggedInAsync(teamSession, credentials, forceRelogin: true, cancellationToken);
+            response.Dispose();
+            (response, body) = await SendAsync();
+            refusal = response.StatusCode == HttpStatusCode.Forbidden ? TryReadErrorMessage(body) : null;
+        }
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            response.Dispose();
+            _logger.LogInformation("ExamTools had no session {SessionDefinitionId} to delete for team {TeamId} — already gone", sessionDefinitionId, credentials.TeamId);
+            return;
+        }
+
+        if (response.StatusCode != HttpStatusCode.OK || IsHtml(response, body))
+        {
+            var detail = refusal ?? TryReadErrorMessage(body) ?? $"HTTP {(int)response.StatusCode}";
+            response.Dispose();
+            throw new HttpRequestException($"ExamTools refused the session delete (team {credentials.TeamId}): {detail}");
+        }
+
+        response.Dispose();
+        _logger.LogInformation("Deleted a session in ExamTools for team {TeamId}", credentials.TeamId);
+    }
+
+    public async Task<IReadOnlyList<ExamToolsLocation>> GetTeamLocationsAsync(ExamToolsCredentials credentials, CancellationToken cancellationToken)
+    {
+        var teams = await GetJsonAsync<JsonArray>(credentials, "/api/teams/team", cancellationToken) ?? [];
+        var teamObjectId = teams
+            .OfType<JsonObject>()
+            .Where(t => string.Equals(t["teamDoc"]?["teamId"]?.GetValue<string>(), credentials.TeamCode, StringComparison.OrdinalIgnoreCase))
+            .Select(t => t["team"]?.GetValue<string>())
+            .FirstOrDefault(id => !string.IsNullOrEmpty(id));
+        if (teamObjectId is null)
+        {
+            throw new InvalidOperationException(
+                $"This ExamTools login does not belong to team {credentials.TeamCode}, so its saved locations cannot be read.");
+        }
+
+        return await GetJsonAsync<List<ExamToolsLocation>>(
+            credentials, $"/api/teams/{Uri.EscapeDataString(teamObjectId)}/locations", cancellationToken) ?? [];
+    }
+
     public Task<ExamToolsApplicantDetail?> GetApplicantDetailAsync(ExamToolsCredentials credentials, string examToolsSessionId, string applicantId, CancellationToken cancellationToken) =>
         GetJsonAsync<ExamToolsApplicantDetail>(
             credentials, $"/api/veUser/sessions/{Uri.EscapeDataString(examToolsSessionId)}/applicant/{Uri.EscapeDataString(applicantId)}", cancellationToken);

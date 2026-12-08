@@ -76,4 +76,21 @@ public interface IExamToolsClient
     /// </summary>
     Task CreateSessionAsync(ExamToolsCredentials credentials, JsonObject definition, CancellationToken cancellationToken) =>
         throw new NotSupportedException("This client does not create sessions.");
+
+    /// <summary>
+    /// Deletes a session: <c>DELETE /api/veUser/addEditSession/{definitionId}</c>, no body (captured and
+    /// verified on two examtools.dev sandbox sessions). <paramref name="sessionDefinitionId"/> is
+    /// <c>sessionDef._id</c>. A session that is already gone counts as done, so a retry after a delete
+    /// that landed but was not recorded finishes quietly; any other refusal throws.
+    /// </summary>
+    Task DeleteSessionAsync(ExamToolsCredentials credentials, string sessionDefinitionId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This client does not delete sessions.");
+
+    /// <summary>
+    /// The team's saved locations, online and physical. Read-only: the team's object id comes from
+    /// <c>GET /api/teams/team</c> (matched on the team code), then
+    /// <c>GET /api/teams/{teamObjectId}/locations</c>. Throws when this login does not belong to that team.
+    /// </summary>
+    Task<IReadOnlyList<ExamToolsLocation>> GetTeamLocationsAsync(ExamToolsCredentials credentials, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This client does not read locations.");
 }

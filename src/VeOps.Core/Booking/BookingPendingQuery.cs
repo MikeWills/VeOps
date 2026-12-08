@@ -4,7 +4,17 @@ using VeOps.Core.Entities;
 
 namespace VeOps.Core.Booking;
 
-public record PendingSlot(int SlotId, DateTime StartUtc, DateTime EndUtc);
+/// <param name="LocationName">The saved place this time is for (#575); null is online.</param>
+public record PendingSlot(int SlotId, DateTime StartUtc, DateTime EndUtc, string? LocationName = null);
+
+/// <summary>
+/// An approved booking still ahead. <paramref name="SessionNote"/> is the plain-words reason the
+/// ExamTools session was refused or left in place (see <see cref="BookedSessionCreationService"/> and
+/// <see cref="BookedSessionRemovalService"/>), null when there is nothing to say.
+/// </summary>
+public record ApprovedBookingRow(
+    int RequestId, int TeamId, string TeamName, string CandidateName, string? CallSign, ExamLevels Levels,
+    DateTime StartUtc, string? LocationName, string? LeadName, string? SessionNote);
 
 public record PendingBookingRow(
     int RequestId, int TeamId, string TeamName, string CandidateName, string Email, string? CallSign,
@@ -27,7 +37,7 @@ public class BookingPendingQuery(AppDbContext dbContext, TimeProvider timeProvid
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var requests = await Pending(teamIds, now)
-            .Include(r => r.Slots)
+            .Include(r => r.Slots).ThenInclude(s => s.TeamLocation)
             .Include(r => r.Team)
             .OrderByDescending(r => r.CreatedUtc)
             .ToListAsync(cancellationToken);
@@ -37,7 +47,29 @@ public class BookingPendingQuery(AppDbContext dbContext, TimeProvider timeProvid
             [.. r.Slots
                 .Where(s => s.Status == BookingSlotStatus.Open && s.StartUtc > now)
                 .OrderBy(s => s.StartUtc)
-                .Select(s => new PendingSlot(s.Id, s.StartUtc, s.EndUtc))]))];
+                .Select(s => new PendingSlot(s.Id, s.StartUtc, s.EndUtc, s.TeamLocation?.Name))]))];
+    }
+
+    /// <summary>Approved bookings whose start is still ahead, soonest first — the ones that can still be cancelled in time to matter.</summary>
+    public async Task<IReadOnlyList<ApprovedBookingRow>> ListApprovedAsync(IReadOnlyList<int>? teamIds, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var query = dbContext.BookingRequestSlots.AsNoTracking()
+            .Where(s => s.Status == BookingSlotStatus.Approved && s.StartUtc > now);
+        if (teamIds is not null)
+        {
+            query = query.Where(s => teamIds.Contains(s.BookingRequest.TeamId));
+        }
+
+        var slots = await query
+            .Include(s => s.BookingRequest).ThenInclude(r => r.Team)
+            .Include(s => s.TeamLocation)
+            .Include(s => s.LeadUser)
+            .ToListAsync(cancellationToken);
+
+        return [.. slots.OrderBy(s => s.StartUtc).Select(s => new ApprovedBookingRow(
+            s.BookingRequestId, s.BookingRequest.TeamId, s.BookingRequest.Team.Name, s.BookingRequest.CandidateName,
+            s.BookingRequest.CallSign, s.BookingRequest.Levels, s.StartUtc, s.TeamLocation?.Name, s.LeadUser?.Name, s.SessionNote))];
     }
 
     public Task<int> CountAsync(IReadOnlyList<int>? teamIds, CancellationToken cancellationToken) =>

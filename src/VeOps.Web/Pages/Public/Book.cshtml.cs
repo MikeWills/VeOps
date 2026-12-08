@@ -73,17 +73,18 @@ public class BookModel(AppDbContext dbContext, BookingSlotService slotService, B
         }
 
         var starts = new List<DateTime>();
+        var locations = new Dictionary<DateTime, int?>();
         foreach (var raw in SlotChoices)
         {
-            if (DateTime.TryParse(raw, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
+            if (BookingSlotValue.TryParse(raw, out var parsed, out var locationId))
             {
                 starts.Add(parsed);
+                locations[parsed] = locationId;
             }
         }
 
         var result = await requestService.SubmitAsync(
-            new BookingSubmission(teamId, Name ?? string.Empty, Email ?? string.Empty, CallSignInput, Levels, starts),
+            new BookingSubmission(teamId, Name ?? string.Empty, Email ?? string.Empty, CallSignInput, Levels, starts, locations),
             HttpContext.RequestAborted);
 
         if (result.Outcome == BookingSubmitOutcome.Submitted)
@@ -144,12 +145,22 @@ public class BookModel(AppDbContext dbContext, BookingSlotService slotService, B
         }
 
         var slots = await slotService.GetSlotsAsync(teamId, Levels, HttpContext.RequestAborted);
+
+        // Names for the saved places, so each time says plainly whether it is online or in person.
+        var places = await dbContext.TeamLocations.AsNoTracking()
+            .Where(l => l.TeamId == teamId)
+            .ToDictionaryAsync(l => l.Id, HttpContext.RequestAborted);
+        string Place(int? id) => id is { } known && places.TryGetValue(known, out var place)
+            ? "In person: " + place.Name + (string.IsNullOrWhiteSpace(place.City) ? "" : ", " + place.City)
+            : "Online";
+
         Days = [.. slots
-            .Select(s => (Local: TimeZoneInfo.ConvertTimeFromUtc(s.StartUtc, zone), s.StartUtc))
+            .Select(s => (Local: TimeZoneInfo.ConvertTimeFromUtc(s.StartUtc, zone), Slot: s))
             .GroupBy(s => DateOnly.FromDateTime(s.Local))
             .OrderBy(g => g.Key)
             .Select(g => (g.Key, (IReadOnlyList<(string, string)>)[.. g
-                .OrderBy(s => s.StartUtc)
-                .Select(s => (s.StartUtc.ToString("o", CultureInfo.InvariantCulture), s.Local.ToString("h:mm tt", CultureInfo.InvariantCulture)))]))];
+                .OrderBy(s => s.Slot.StartUtc).ThenBy(s => s.Slot.LocationId ?? 0)
+                .Select(s => (BookingSlotValue.Format(s.Slot.StartUtc, s.Slot.LocationId),
+                    s.Local.ToString("h:mm tt", CultureInfo.InvariantCulture) + " · " + Place(s.Slot.LocationId)))]))];
     }
 }

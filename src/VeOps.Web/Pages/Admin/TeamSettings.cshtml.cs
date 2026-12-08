@@ -27,10 +27,24 @@ namespace VeOps.Web.Pages.Admin;
 [RemembersFilters]
 public class TeamSettingsModel(
     AppDbContext dbContext, UserManager<User> userManager, AdminAccessScope adminAccessScope,
-    TeamSettingsService teamSettingsService, RecurringSessionRuleService recurringRuleService) : PageModel
+    TeamSettingsService teamSettingsService, RecurringSessionRuleService recurringRuleService,
+    TeamLocationService locationService) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public int? TeamId { get; set; }
+
+    /// <summary>
+    /// Set by the "Find locations in ExamTools" link. The read from ExamTools only happens when asked,
+    /// never on an ordinary view of this page.
+    /// </summary>
+    [BindProperty(SupportsGet = true)]
+    public bool FindLocations { get; set; }
+
+    /// <summary>The team's saved in-person locations (#575).</summary>
+    public IReadOnlyList<TeamLocation> SavedLocations { get; private set; } = [];
+
+    /// <summary>What ExamTools offers that is not saved yet; null until asked for.</summary>
+    public AvailableLocations? OfferedLocations { get; private set; }
 
     public bool IsSystemAdmin { get; private set; }
 
@@ -92,7 +106,53 @@ public class TeamSettingsModel(
         EmailSettings = await dbContext.EmailSettings.FirstOrDefaultAsync(e => e.TeamId == Team.Id);
         BookingSettings = await teamSettingsService.GetBookingSettingsAsync(Team.Id, HttpContext.RequestAborted);
         RecurringRules = await recurringRuleService.ListAsync(Team.Id, HttpContext.RequestAborted);
+        SavedLocations = await dbContext.TeamLocations.AsNoTracking().Where(l => l.TeamId == Team.Id).OrderBy(l => l.Name).ToListAsync();
+        if (FindLocations)
+        {
+            OfferedLocations = await locationService.GetAvailableAsync(Team, HttpContext.RequestAborted);
+        }
+
         return Page();
+    }
+
+    public async Task<IActionResult> OnPostSaveLocationAsync(string? examToolsLocationId)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var outcome = await locationService.SaveAsync(auth.Value.Team, examToolsLocationId ?? string.Empty, HttpContext.RequestAborted);
+        if (outcome == TeamLocationSaveOutcome.Saved)
+        {
+            TempData["StatusMessage"] = "Location saved. Pick it for hours on the Availability page.";
+        }
+        else
+        {
+            TempData["ErrorMessage"] = outcome == TeamLocationSaveOutcome.AlreadySaved
+                ? "That location is already saved."
+                : "ExamTools does not list that location for this team.";
+        }
+
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
+    public async Task<IActionResult> OnPostRemoveLocationAsync(int locationId)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var outcome = await locationService.RemoveAsync(auth.Value.Team.Id, locationId, HttpContext.RequestAborted);
+        if (outcome == TeamLocationRemoveOutcome.Removed)
+        {
+            TempData["StatusMessage"] = "Location removed.";
+        }
+        else
+        {
+            TempData["ErrorMessage"] = outcome == TeamLocationRemoveOutcome.InUse
+                ? "That location is still used by upcoming hours or a booking. Remove those first."
+                : "That location couldn't be found. It may have been removed already.";
+        }
+
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
     }
 
     public async Task<IActionResult> OnPostUpdateExamToolsAsync(string? teamCode, string? username, string? password, string? baseUrl)

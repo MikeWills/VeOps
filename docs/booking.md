@@ -61,7 +61,8 @@ that change how this is built:
 1. **Phase 1** — availability, booking settings and durations, public booking page, approval list on
    the Sessions page, the every-page banner, emails. No ExamTools write.
 2. **Phase 2** — create the session in ExamTools on approval (built, see "Creating the session" below);
-   also in-person sessions (#575) through a saved team location (not built).
+   also in-person sessions (#575) through a saved team location, the lead's call sign, and removing the session
+   when a booking is cancelled (all built — see "Follow-ups to Phase 2" below).
 3. **Phase 3** — recurring sessions (was #518): a per-team rule such as "3rd Tuesday" generates dated
    sessions, one create per date, through Phase 2's create path. Not the same as Phase 1's optional
    "repeat this window for N weeks", which only copies availability rows. Open: where the rule
@@ -95,8 +96,8 @@ while that is unset. Past rows are **deleted**, not blanked, once they are at le
 days old: a `BookingRequest` by the end of its slot (`EndUtc`), whatever its status, and an
 `AvailabilityWindow` by its `Date` (no PII, but nothing past is kept longer than the PII is). An
 approved request has already produced a session and candidate, which carry their own retention, so
-the request row is not needed after. **Not built yet — it goes in `PiiPurgeService` and must land
-before PR 3 (the public page) ships**, since PR 3 is the first thing that writes PII here.
+the request row is not needed after. **Built — it is in `PiiPurgeService`**, which landed before the public page shipped,
+since the public page is the first thing that writes PII here.
 
 ## Who edits what (decided 2026-12-07)
 
@@ -315,11 +316,83 @@ that same pass — minutes, not an hour.
   between "ExamTools accepted it" and "recorded" is healed by looking the start up in the team's session list
   first and adopting what is there. Adoption is counted, so two bookings at one start (two leads) still get two
   sessions. A refusal leaves the marker null and the next pass retries.
-- **Not done yet:** the lead's call sign is the copied session's, not the lead who runs the window (the decision of
-  2026-12-07 still stands for when that is wired: refuse, naming whose call sign to add); in-person sessions;
-  edit/delete when a booking is later cancelled. (Phase 3 recurrence is built — next section.)
+- **Follow-ups, built:** the lead's call sign, in-person sessions and removal on cancel — see "Follow-ups to Phase 2"
+  below. Still not done: *editing* a session whose booking changed (a booking cannot be moved, only cancelled and
+  requested again). (Phase 3 recurrence is built — next section.)
 - **Testing:** point a team at examtools.dev (Team Settings, ExamTools host) so creates land on the sandbox, never on
   exam.tools or alpha, where the data is shared and real.
+
+## Follow-ups to Phase 2 (call sign, cancelling, in-person)
+
+Three things the first version of Phase 2 left out, built together because each one touches the create path.
+
+### The lead and their call sign
+
+- **Who runs a booked time is decided at approval**, by `BookingLeadAssigner`, and recorded on the slot
+  (`LeadUserId`). Only windows that hold the whole block *and* are for the same place (online, or the same saved
+  location) count. Of those, a lead already running an overlapping approved booking is skipped; the person who
+  approved it takes it when they are free ("approving is the natural way to say *I will*"), otherwise the
+  lowest-numbered free lead — arbitrary but steady. With nobody free the lowest covering lead is named rather than
+  none. An approval from before leads were recorded resolves the same way the first time the session is created.
+- **`teamLeadCallsign` is that lead's Session Manager's call sign** (`ExamToolsLeadCallsign`, the 2026-12-07 decision):
+  their own for a SessionManager or TeamAdmin, their manager's for a TeamLead.
+- **Creation refuses when there is none**, rather than send ExamTools a session under someone else's name. The slot
+  stays approved and pending, nothing is sent, the pass counts it (`Refused`), and the slot's `SessionNote` says in
+  plain words whose call sign to add (or that a team lead has no Session Manager, or that no hours cover the time any
+  more). Adding the call sign is the whole fix: the next pass creates it and clears the note. The note shows on the
+  Sessions page under **Approved bookings**. The Availability page already warns up front when a window's lead has no
+  resolvable call sign.
+- **Recurring sessions have no lead**, so they keep the call sign of the session they copy, as before.
+
+### Cancelling a booking
+
+- **Cancel booking** (Sessions page, **Approved bookings**) sets the request to `Cancelled` and its slot to
+  `BookingSlotStatus.Cancelled`, which frees the time at once (only Approved slots hold time) and writes
+  `BookingRequestCancelled` to the audit log with who did it. The candidate is **not** emailed — the button says so,
+  and whoever cancels tells them. Only an approved booking can be cancelled; a pending one is declined.
+- **The ExamTools session is removed by the pipeline, not by the button** (`BookedSessionRemovalService`, step
+  `BookedSessionRemoval`, after creation), so a cancel is instant and an ExamTools outage cannot hold it up. It is
+  `DELETE /api/veUser/addEditSession/{sessionDef._id}`, the call ExamTools' own UI makes, verified on the sandbox.
+  Deleting in a system shared with real candidates is the one irreversible thing here, so every rule is "when in doubt,
+  leave it", and each decision to leave one is written to the slot's `SessionNote` (and the audit log) so a person can
+  finish by hand:
+  - only a session **this app created** — one it merely adopted (`ExamToolsSessionAdopted`) is never deleted, because it
+    cannot prove it made it;
+  - **never** when a candidate has registered, **or when the feed gives no applicant count** (only an explicit `0` counts as
+    none), and never once the start has passed;
+  - never one another approved booking or a recurring-session date still needs, and **only when exactly one session is at
+    that start**. ExamTools returns no id for what this app creates, so with several sessions at one minute there is no
+    proof which is ours, and "delete the spare" could remove one a person made by hand; those are left, with a note;
+  - slots that already had a session when `ExamToolsSessionAdopted` was added were backfilled as adopted: their origin is
+    unknown, and unknown means never delete;
+  - a session already gone is simply recorded as done.
+  It is retry-safe the same way creation is: `ExamToolsSessionClosedOutUtc` is both the "needs a decision" filter and the
+  guard, saved after each one; a crash between ExamTools accepting the delete and the marker only costs a second look,
+  which finds the session gone. A failure never escapes and is retried next pass.
+
+### In-person sessions (#575)
+
+- **Saved locations** (`TeamLocation`, Team Settings → *In-person locations*) are **picked from ExamTools' own list for
+  the team** (`GET /api/teams/{teamObjectId}/locations`, read-only, only when you click *Find locations in ExamTools*) and
+  stored as a snapshot — never typed in, because every in-person session needs ExamTools' own location id. Only physical
+  (`full`) locations are offered; the `bare` entries are the online placeholder, which is what "no location" already means.
+  A location a window or booking still uses cannot be removed.
+- **A location is chosen per availability window** (default online). Online and in-person times at one start are two
+  different choices for the candidate, and a booking only fills its own place's capacity (`SlotCalculator`).
+- **A booking freezes its place** (`BookingRequestSlot.TeamLocationId`) when requested, like its end time; the server
+  recomputes every offered time and place and never trusts the browser's. The public page and every email say plainly
+  "online" or "in person: name — address".
+- **The create path**: an in-person slot overwrites the place fields on the copied session — `online_session: false`,
+  `teamLoc`, `address`, `city`/`state`/`zip`, `geoPoint` — and blanks `formattedAddr` (empty on every real in-person
+  session read). The mapping was read from live data on 2026-12-08 and is in `docs/examtools-api.md`. An **online** slot
+  never copies an in-person session: it reads back through recent definitions for the newest online one, and is refused
+  (with a note) if the team has none, rather than being created in person.
+- **Staff notices** (new request) go to the leads whose hours at *that place* cover the time, not any lead whose hours
+  overlap.
+
+**Not verified against ExamTools, stated plainly:** creating and deleting were written and tested against fakes. The
+delete call and the field mapping were checked against what ExamTools returns for existing data, but a create *with a
+location* has not been run against examtools.dev yet — that is for manual testing there, never exam.tools or alpha.
 
 ## Recurring sessions (Phase 3)
 

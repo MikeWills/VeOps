@@ -143,6 +143,8 @@ public class TeamDeletionService(
         await RemoveAsync(dbContext.SkippedSessions.Where(s => s.TeamId == teamId), cancellationToken);
         await RemoveAsync(dbContext.BookingRequests.Where(r => r.TeamId == teamId), cancellationToken);
         await RemoveAsync(dbContext.AvailabilityWindows.Where(w => w.TeamId == teamId), cancellationToken);
+        // After the windows and requests above, which point at them.
+        await RemoveAsync(dbContext.TeamLocations.Where(l => l.TeamId == teamId), cancellationToken);
         // A rule's occurrences cascade with it.
         await RemoveAsync(dbContext.RecurringSessionRules.Where(r => r.TeamId == teamId), cancellationToken);
         await RemoveAsync(dbContext.TeamBookingDurations.Where(d => d.TeamId == teamId), cancellationToken);

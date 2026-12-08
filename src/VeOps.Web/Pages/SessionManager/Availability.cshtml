@@ -43,6 +43,19 @@ else
                     }
                 </select>
             </div>
+            @if (Model.LocationOptions.Count > 0)
+            {
+                <div class="field">
+                    <label for="teamLocationId">Where</label>
+                    <select id="teamLocationId" name="teamLocationId">
+                        <option value="">Online</option>
+                        @foreach (var location in Model.LocationOptions)
+                        {
+                            <option value="@location.Id">In person: @location.Name</option>
+                        }
+                    </select>
+                </div>
+            }
             <div class="field">
                 <label for="date">Date</label>
                 <input id="date" name="date" type="date" required />
@@ -79,6 +92,7 @@ else
                         <th>Date</th>
                         <th>Hours</th>
                         <th>Lead</th>
+                        <th>Where</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -95,6 +109,7 @@ else
                                     <span class="mismatch-tag" title="ExamTools needs the Session Manager's call sign to create a session. Add one to the Session Manager's account (or give this lead a manager who has one).">No call sign for ExamTools</span>
                                 }
                             </td>
+                            <td>@(row.LocationName is null ? "Online" : "In person: " + row.LocationName)</td>
                             <td class="row-actions">
                                 <form method="post" asp-page-handler="Delete">
                                     <input type="hidden" name="teamId" value="@teamId" />

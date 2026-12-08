@@ -71,6 +71,39 @@ public class BookingRequestSlot
     /// null on a failed create so the next run retries.
     /// </summary>
     public DateTime? ExamToolsSessionCreatedUtc { get; set; }
+
+    /// <summary>
+    /// The lead who runs this time, recorded at approval from the windows covering it. It is who the
+    /// created session names as its team lead (their Session Manager's call sign — see
+    /// <c>ExamToolsLeadCallsign</c>). Null on a slot approved before this was recorded, which resolves
+    /// it from the windows when the session is created.
+    /// </summary>
+    public int? LeadUserId { get; set; }
+    public User? LeadUser { get; set; }
+
+    /// <summary>Frozen with the time when the request is made: the saved location the candidate saw beside it, or null for online.</summary>
+    public int? TeamLocationId { get; set; }
+    public TeamLocation? TeamLocation { get; set; }
+
+    /// <summary>
+    /// True when the ExamTools session was already there and was adopted rather than made by this app.
+    /// Cancelling the booking never deletes an adopted session: it cannot be told apart from one a
+    /// person made, and "never touch a session this app did not create" is the rule.
+    /// </summary>
+    public bool ExamToolsSessionAdopted { get; set; }
+
+    /// <summary>
+    /// Why the session has not been created, or why one was left in place when the booking was
+    /// cancelled — plain words for staff, shown beside the booking. Cleared when the session is made.
+    /// </summary>
+    public string? SessionNote { get; set; }
+
+    /// <summary>
+    /// A cancelled booking's session has been dealt with: deleted in ExamTools, or deliberately left
+    /// (see <see cref="SessionNote"/>). Both the "needs removing" filter and the idempotency guard,
+    /// like every other marker here; null stays null on a failed delete so the next run retries.
+    /// </summary>
+    public DateTime? ExamToolsSessionClosedOutUtc { get; set; }
 }
 
 /// <summary>
@@ -84,7 +117,10 @@ public enum BookingSlotStatus
     Approved = 1,
 
     /// <summary>Closed because another slot of the same request was approved, or the request ended. Never an email.</summary>
-    Superseded = 2
+    Superseded = 2,
+
+    /// <summary>The approved time was cancelled by staff. Frees the time again; its session, if one was made, is removed.</summary>
+    Cancelled = 3
 }
 
 public enum BookingStatus
@@ -94,5 +130,8 @@ public enum BookingStatus
     Declined = 2,
 
     /// <summary>Still pending when its last open slot passed; set by a scan-based job, never by a person.</summary>
-    Expired = 3
+    Expired = 3,
+
+    /// <summary>An approved request that staff cancelled afterwards.</summary>
+    Cancelled = 4
 }

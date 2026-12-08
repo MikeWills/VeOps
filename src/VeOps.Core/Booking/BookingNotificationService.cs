@@ -75,7 +75,7 @@ public class BookingNotificationService(
 
         // Receipts and staff notices: requests still waiting. Requests already decided with no receipt
         // are stamped, not mailed — see the class remarks.
-        var open = await dbContext.BookingRequests.Include(r => r.Slots)
+        var open = await dbContext.BookingRequests.Include(r => r.Slots).ThenInclude(s => s.TeamLocation)
             .Where(r => r.TeamId == team.Id && r.CreatedUtc >= floor
                 && (r.ReceiptSentUtc == null || r.StaffNoticeSentUtc == null))
             .ToListAsync(cancellationToken);
@@ -133,7 +133,7 @@ public class BookingNotificationService(
             }
         }
 
-        var decided = await dbContext.BookingRequests.Include(r => r.Slots)
+        var decided = await dbContext.BookingRequests.Include(r => r.Slots).ThenInclude(s => s.TeamLocation)
             .Where(r => r.TeamId == team.Id && r.DecisionEmailSentUtc == null && r.DecidedUtc >= floor
                 && (r.Status == BookingStatus.Approved || r.Status == BookingStatus.Declined))
             .ToListAsync(cancellationToken);
@@ -190,7 +190,7 @@ public class BookingNotificationService(
             .ToListAsync(cancellationToken);
 
         var leadIds = windows
-            .Where(w => request.Slots.Any(s => Covers(w, s, zone)))
+            .Where(w => request.Slots.Any(s => w.TeamLocationId == s.TeamLocationId && Covers(w, s, zone)))
             .Select(w => w.LeadUserId).Distinct().ToList();
 
         // Only people who work this team today and can sign in: a lead who has since left it still
@@ -231,27 +231,18 @@ public class BookingNotificationService(
             .Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    private static bool Covers(AvailabilityWindow window, BookingRequestSlot slot, TimeZoneInfo zone)
-    {
-        var start = window.Date.ToDateTime(window.StartTime, DateTimeKind.Unspecified);
-        var end = window.Date.ToDateTime(window.EndTime, DateTimeKind.Unspecified);
-        if (zone.IsInvalidTime(start) || zone.IsInvalidTime(end))
-        {
-            return false;
-        }
-
-        var startUtc = TimeZoneInfo.ConvertTimeToUtc(start, zone);
-        var endUtc = TimeZoneInfo.ConvertTimeToUtc(end, zone);
-        var slotStart = DateTime.SpecifyKind(slot.StartUtc, DateTimeKind.Utc);
-        var slotEnd = DateTime.SpecifyKind(slot.EndUtc, DateTimeKind.Utc);
-        return startUtc <= slotStart && slotEnd <= endUtc;
-    }
+    private static bool Covers(AvailabilityWindow window, BookingRequestSlot slot, TimeZoneInfo zone) =>
+        AvailabilityCoverage.Covers(window, slot.StartUtc, slot.EndUtc, zone);
 
     private static string H(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
     private static string TimesList(IEnumerable<BookingRequestSlot> slots) =>
         "<ul>" + string.Join("", slots.OrderBy(s => s.StartUtc)
-            .Select(s => $"<li>{H(SessionTimeFormatter.ForCandidate(DateTime.SpecifyKind(s.StartUtc, DateTimeKind.Utc)))}</li>")) + "</ul>";
+            .Select(s => $"<li>{H(SessionTimeFormatter.ForCandidate(DateTime.SpecifyKind(s.StartUtc, DateTimeKind.Utc)))} — {H(Place(s))}</li>")) + "</ul>";
+
+    /// <summary>Plainly online or in person (#575). The place's name and address come from the team's own saved location, never from the submitter.</summary>
+    private static string Place(BookingRequestSlot slot) =>
+        slot.TeamLocation is { } location ? "in person: " + location.Describe() : "online";
 
     // The candidate-facing mail below deliberately contains nothing the submitter typed except the
     // times, which are validated slots. Anyone can submit the public form with any address, so a free

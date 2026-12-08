@@ -53,7 +53,7 @@ public class BookingSlotService(AppDbContext dbContext, TimeProvider timeProvide
 
         var windows = await dbContext.AvailabilityWindows.AsNoTracking()
             .Where(w => w.TeamId == teamId && w.Date >= today && w.Date <= lastDate)
-            .Select(w => new BookingWindow(w.LeadUserId, w.Date, w.StartTime, w.EndTime))
+            .Select(w => new BookingWindow(w.LeadUserId, w.Date, w.StartTime, w.EndTime, w.TeamLocationId))
             .ToListAsync(cancellationToken);
         if (windows.Count == 0)
         {
@@ -65,7 +65,7 @@ public class BookingSlotService(AppDbContext dbContext, TimeProvider timeProvide
         var approved = await dbContext.BookingRequestSlots.AsNoTracking()
             .Where(s => s.Status == BookingSlotStatus.Approved
                 && s.BookingRequest.TeamId == teamId && s.EndUtc > nowUtc)
-            .Select(s => new BookingInterval(s.StartUtc, s.EndUtc))
+            .Select(s => new BookingInterval(s.StartUtc, s.EndUtc, s.TeamLocationId))
             .ToListAsync(cancellationToken);
 
         return SlotCalculator.Compute(windows, zone, nowUtc, leadTime, increment, maxDays, length, approved);

@@ -27,20 +27,54 @@ internal static class ExamToolsSessionTemplate
     ];
 
     /// <summary>The newest session's full definition, or null when the team has no session or its definition cannot be read.</summary>
+    public static Task<JsonObject?> LoadAsync(
+        IExamToolsClient client, ExamToolsCredentials credentials, IReadOnlyList<ExamToolsSession> listed,
+        CancellationToken cancellationToken) =>
+        LoadAsync(client, credentials, listed, requireOnline: false, cancellationToken);
+
+    /// <summary>How many recent definitions are read while looking for an online one before giving up.</summary>
+    private const int MaxDefinitionsToTry = 8;
+
+    /// <summary>
+    /// The newest session's definition, or — when <paramref name="requireOnline"/> — the newest
+    /// <i>online</i> one. An online booking must not be created as an in-person session just because
+    /// the team's latest session happened to be one, and guessing the online fields from nothing is
+    /// worse than saying so; so this reads back through recent sessions (newest first, one request
+    /// each, at most <see cref="MaxDefinitionsToTry"/>) and returns null when none is online.
+    /// </summary>
     public static async Task<JsonObject?> LoadAsync(
         IExamToolsClient client, ExamToolsCredentials credentials, IReadOnlyList<ExamToolsSession> listed,
-        CancellationToken cancellationToken)
+        bool requireOnline, CancellationToken cancellationToken)
     {
-        var newest = listed
+        var definitionIds = listed
             .Where(s => !string.IsNullOrEmpty(s.SessionDef?.Id))
             .OrderByDescending(s => s.Date)
-            .FirstOrDefault();
-        return newest is null
-            ? null
-            : await client.GetSessionDefinitionAsync(credentials, newest.SessionDef!.Id!, cancellationToken);
+            .Select(s => s.SessionDef!.Id!)
+            .Distinct()
+            .Take(requireOnline ? MaxDefinitionsToTry : 1);
+
+        foreach (var id in definitionIds)
+        {
+            var definition = await client.GetSessionDefinitionAsync(credentials, id, cancellationToken);
+            if (definition is not null && (!requireOnline || IsOnline(definition)))
+            {
+                return definition;
+            }
+        }
+
+        return null;
     }
 
-    public static JsonObject BuildBody(JsonObject template, Entities.Team team, DateTime startUtc, int durationSeconds)
+    /// <summary>ExamTools' <c>online_session</c> flag; a definition that omits it is read as online, the form's default.</summary>
+    public static bool IsOnline(JsonObject definition) =>
+        !(definition.TryGetPropertyValue("online_session", out var flag) && flag is JsonValue v
+          && v.TryGetValue<bool>(out var online) && !online);
+
+    /// <param name="callSign">The lead's Session Manager's call sign, sent as <c>teamLeadCallsign</c>; null keeps the copied session's (recurring sessions have no lead).</param>
+    /// <param name="location">A saved physical location for an in-person session (#575); null leaves the copied session's place alone.</param>
+    public static JsonObject BuildBody(
+        JsonObject template, Entities.Team team, DateTime startUtc, int durationSeconds,
+        string? callSign = null, Entities.TeamLocation? location = null)
     {
         var body = new JsonObject();
         foreach (var field in FormFields)
@@ -64,6 +98,26 @@ internal static class ExamToolsSessionTemplate
         if (!string.IsNullOrEmpty(team.SessionApplicantNotes))
         {
             body["emailText"] = team.SessionApplicantNotes;
+        }
+
+        if (callSign is not null)
+        {
+            body["teamLeadCallsign"] = callSign;
+        }
+
+        if (location is not null)
+        {
+            // Field mapping read from live data 2026-12-08 (see TeamLocation): addr -> address, location ->
+            // geoPoint, city/state/zip unchanged. formattedAddr is empty on every real in-person session
+            // that was read, so it is blanked rather than left carrying another place's.
+            body["online_session"] = false;
+            body["teamLoc"] = location.ExamToolsLocationId;
+            body["address"] = location.Address ?? "";
+            body["city"] = location.City ?? "";
+            body["state"] = location.State ?? "";
+            body["zip"] = location.Zip ?? "";
+            body["geoPoint"] = string.IsNullOrWhiteSpace(location.GeoPointJson) ? null : JsonNode.Parse(location.GeoPointJson);
+            body["formattedAddr"] = "";
         }
 
         return body;

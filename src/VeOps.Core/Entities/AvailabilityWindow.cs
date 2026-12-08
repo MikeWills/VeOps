@@ -23,6 +23,13 @@ public class AvailabilityWindow
     public int LeadUserId { get; set; }
     public User LeadUser { get; set; } = null!;
 
+    /// <summary>
+    /// Where this window's sessions happen: one of the team's saved physical locations (#575), or null
+    /// for online, the default. Candidates see it beside each time; a booked session is created there.
+    /// </summary>
+    public int? TeamLocationId { get; set; }
+    public TeamLocation? TeamLocation { get; set; }
+
     public DateOnly Date { get; set; }
     public TimeOnly StartTime { get; set; }
     public TimeOnly EndTime { get; set; }

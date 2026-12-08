@@ -31,6 +31,7 @@ public class TeamPipeline(
     Booking.BookingNotificationService bookingNotificationService,
     Booking.BookedSessionCreationService bookedSessionCreationService,
     Booking.RecurringSessionCreationService recurringSessionCreationService,
+    Booking.BookedSessionRemovalService bookedSessionRemovalService,
     JobRunHistoryLogger jobRunHistoryLogger)
 {
     /// <summary>
@@ -68,6 +69,9 @@ public class TeamPipeline(
             // After bookings, so a session an approved booking just made at a rule's start is found
             // (and adopted) rather than doubled.
             await RunStepAsync("RecurringSessionCreation", ct => recurringSessionCreationService.RunAsync(team, ct));
+            // Last of the three: a cancelled booking's session goes only after creation has had its
+            // chance to adopt, so the counts it protects other bookings with are current.
+            await RunStepAsync("BookedSessionRemoval", ct => bookedSessionRemovalService.RunAsync(team, ct));
         }
 
         var ingestion = new IngestionResult();
