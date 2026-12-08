@@ -47,6 +47,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IDataProtectio
     public DbSet<BookingRequest> BookingRequests => Set<BookingRequest>();
     public DbSet<BookingRequestSlot> BookingRequestSlots => Set<BookingRequestSlot>();
 
+    // Recurring sessions (#580, Phase 3).
+    public DbSet<RecurringSessionRule> RecurringSessionRules => Set<RecurringSessionRule>();
+    public DbSet<RecurringSessionOccurrence> RecurringSessionOccurrences => Set<RecurringSessionOccurrence>();
+
     /// <summary>Stored FCC application timelines (#195) — written only when the ULS lookup reports something different.</summary>
     public DbSet<CandidateUlsHistoryEntry> CandidateUlsHistoryEntries => Set<CandidateUlsHistoryEntry>();
     public DbSet<CandidateEmailSend> CandidateEmailSends => Set<CandidateEmailSend>();

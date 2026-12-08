@@ -177,6 +177,7 @@ public class IngestionStampTests
             services.AddScoped<JobRunHistoryLogger>();
             services.AddScoped<VeOps.Core.Booking.BookingNotificationService>();
             services.AddScoped<VeOps.Core.Booking.BookedSessionCreationService>();
+            services.AddScoped<VeOps.Core.Booking.RecurringSessionCreationService>();
             services.AddScoped<TeamPipeline>();
             services.AddScoped<IngestionScheduleService>();
             services.AddScoped<SystemSettingsService>();

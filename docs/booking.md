@@ -65,7 +65,8 @@ that change how this is built:
 3. **Phase 3** — recurring sessions (was #518): a per-team rule such as "3rd Tuesday" generates dated
    sessions, one create per date, through Phase 2's create path. Not the same as Phase 1's optional
    "repeat this window for N weeks", which only copies availability rows. Open: where the rule
-   lives, how far ahead to create, what happens to generated sessions when the rule changes.
+   lives, how far ahead to create, what happens to generated sessions when the rule changes. **Built** — see
+   "Recurring sessions (Phase 3)" below for the answers.
 
 ## Data model and its migration (PR 1)
 
@@ -316,6 +317,43 @@ that same pass — minutes, not an hour.
   sessions. A refusal leaves the marker null and the next pass retries.
 - **Not done yet:** the lead's call sign is the copied session's, not the lead who runs the window (the decision of
   2026-12-07 still stands for when that is wired: refuse, naming whose call sign to add); in-person sessions;
-  edit/delete when a booking is later cancelled; Phase 3 recurrence.
+  edit/delete when a booking is later cancelled. (Phase 3 recurrence is built — next section.)
 - **Testing:** point a team at examtools.dev (Team Settings, ExamTools host) so creates land on the sandbox, never on
   exam.tools or alpha, where the data is shared and real.
+
+## Recurring sessions (Phase 3)
+
+A team keeps up to ten **schedules** on Team Settings → *Recurring sessions*: "3rd Tuesday at 6:30 PM, 90 minutes,
+make them 60 days ahead", on or off. The Worker's pipeline (`TeamPipeline`, step `RecurringSessionCreation`, right
+after `BookedSessionCreation`, team-wide only) creates each coming date in ExamTools through the **same path an
+approved booking uses** — `ExamToolsSessionTemplate` (copy the newest session, send only the form's own fields, the
+team's two standard texts win over the copied ones) — so the two cannot drift on which fields they send. Answers to
+the questions Phase 3 was left with:
+
+- **Where the rule lives:** `RecurringSessionRules` (team, ordinal 1st–4th or last, weekday, start minute of day,
+  length, look-ahead days, enabled). Wall-clock in `TeamBookingSettings.TimeZoneId`, like an availability window,
+  so 6:30 PM stays 6:30 PM across a daylight-saving change (`RecurrenceCalculator`, pinned by test, including the
+  non-existent 2:30 AM on spring-forward morning, which moves to the next hour instead of throwing).
+- **How far ahead:** per rule, 7–180 days, default 60. Only future starts inside that window are made, never the
+  past, so a new rule does not backfill and never fills a year of ExamTools at once.
+- **Retry safety:** ExamTools returns no id for a session it made, so `RecurringSessionOccurrences` (unique on rule +
+  start, saved right after each create) records every date dealt with, and the team's session list is read first so
+  a crash between "ExamTools accepted it" and "recorded" adopts what is there instead of creating it twice.
+  A refusal records nothing, stops the pass, and the next pass retries.
+- **One session per start, however many rules name it.** A start already in ExamTools — by hand, from an approved
+  booking, or made earlier in the same pass for another rule — is adopted. Different from Phase 2 on purpose: two
+  candidates can share a time with two leads; two *schedules* on one start is a duplicated schedule.
+- **What happens when a rule changes:** nothing happens to sessions already made. A rule is a recipe, not an owner:
+  they have registrants on them, and this app has no ExamTools delete or edit. Editing the *time* of a rule makes
+  the new start for the coming dates and leaves the old one where it is (remove it in ExamTools); disabling stops
+  further creation; removing a rule forgets its recorded dates, so a rule recreated later would re-adopt any
+  session still in ExamTools at those starts. A date recorded as done is never made again, so **a session deleted
+  in ExamTools on purpose stays deleted**.
+- **Audit:** `TeamRecurringRuleSaved` / `TeamRecurringRuleDeleted` (who changed a schedule) and
+  `RecurringSessionCreated` (the app, no user, one per date created or adopted).
+
+**Limits, stated so nobody finds them by surprise:** like Phase 2, the new session is a copy of the team's *newest*
+session, so the lead call sign, title, VEC and fee are that session's (a team whose newest session is ARRL gets ARRL
+sessions at ARRL's fee) and a team with no session at all has nothing to copy, so creates nothing until one exists.
+Online sessions only (in-person via a saved location, #575, is still not built). A booking approved at a schedule's
+start shares the schedule's session rather than getting a second one (Phase 2 adopts what is there).

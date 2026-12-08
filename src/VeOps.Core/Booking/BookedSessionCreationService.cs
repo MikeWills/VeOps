@@ -16,7 +16,8 @@ public record BookedSessionResult(int Created, int Adopted, int Failed);
 /// length and the team's standard texts — which is what a Session Manager does by hand today. The
 /// title, VEC, fee, seat limit, contact address and lead call sign all come along, so none of them is a
 /// setting here to get wrong. A team with no session at all has nothing to copy and is told so rather
-/// than sent a guess.</para>
+/// than sent a guess. The copying itself lives in <see cref="ExamToolsSessionTemplate"/>, shared with
+/// recurring sessions.</para>
 ///
 /// <para><b>Scan-based and retry-safe.</b> An approved slot with no <c>ExamToolsSessionCreatedUtc</c>
 /// needs a session; the marker is saved straight after each create. ExamTools returns no id for what
@@ -34,21 +35,6 @@ public class BookedSessionCreationService(
     TimeProvider timeProvider,
     ILogger<BookedSessionCreationService> logger)
 {
-    /// <summary>
-    /// The fields ExamTools' own form posts. Anything else on a stored definition is server
-    /// bookkeeping (<c>created</c>, <c>owner</c>, <c>ownerDoc</c>, <c>teamDoc</c>, <c>instanceDoc</c>,
-    /// <c>__v</c>…) that must not go back in a create. A whitelist rather than a blacklist: a field
-    /// ExamTools adds later is left out until someone has looked at it.
-    /// </summary>
-    private static readonly string[] FormFields =
-    [
-        "team", "teamLoc", "vec", "teamLeadCallsign", "summary", "duration", "online_session", "schedule_only",
-        "prereg_required", "invite_only", "no_pin", "max_participants", "elements", "test_fee", "time_zone",
-        "start_date", "city", "state", "zip", "emailRegistrationName", "externalRegistrationLink", "formattedAddr",
-        "address", "location", "geoPoint", "cveNotification", "contactEmail", "interval", "description",
-        "notes", "emailText"
-    ];
-
     public async Task<BookedSessionResult> RunAsync(Entities.Team team, CancellationToken cancellationToken)
     {
         if (!team.IsExamToolsConfigured)
@@ -86,12 +72,12 @@ public class BookedSessionCreationService(
 
         // Sessions already in ExamTools at each start, less the slots already recorded against that
         // start: what is left is the number of unrecorded slots an existing session may adopt.
-        var existingAtStart = listed.GroupBy(s => Minute(s.Date)).ToDictionary(g => g.Key, g => g.Count());
+        var existingAtStart = listed.GroupBy(s => ExamToolsSessionTemplate.Minute(s.Date)).ToDictionary(g => g.Key, g => g.Count());
         var recordedAtStart = (await dbContext.BookingRequestSlots
                 .Where(s => s.BookingRequest.TeamId == team.Id && s.ExamToolsSessionCreatedUtc != null)
                 .Select(s => s.StartUtc)
                 .ToListAsync(cancellationToken))
-            .GroupBy(Minute).ToDictionary(g => g.Key, g => g.Count());
+            .GroupBy(ExamToolsSessionTemplate.Minute).ToDictionary(g => g.Key, g => g.Count());
         int Adoptable(DateTime start) =>
             Math.Max(0, existingAtStart.GetValueOrDefault(start) - recordedAtStart.GetValueOrDefault(start));
 
@@ -101,7 +87,7 @@ public class BookedSessionCreationService(
 
         foreach (var slot in pending)
         {
-            var start = Minute(slot.StartUtc);
+            var start = ExamToolsSessionTemplate.Minute(slot.StartUtc);
             if (Adoptable(start) > 0)
             {
                 existingAtStart[start]--;
@@ -112,7 +98,7 @@ public class BookedSessionCreationService(
 
             try
             {
-                template ??= await LoadTemplateAsync(credentials, listed, cancellationToken);
+                template ??= await ExamToolsSessionTemplate.LoadAsync(examToolsClient, credentials, listed, cancellationToken);
                 if (template is null)
                 {
                     logger.LogWarning(
@@ -121,7 +107,8 @@ public class BookedSessionCreationService(
                     return new BookedSessionResult(created, adopted, pending.Count - created - adopted);
                 }
 
-                await examToolsClient.CreateSessionAsync(credentials, BuildBody(template, team, slot), cancellationToken);
+                var body = ExamToolsSessionTemplate.BuildBody(template, team, slot.StartUtc, (int)(slot.EndUtc - slot.StartUtc).TotalSeconds);
+                await examToolsClient.CreateSessionAsync(credentials, body, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -138,60 +125,11 @@ public class BookedSessionCreationService(
         return new BookedSessionResult(created, adopted, 0);
     }
 
-    /// <summary>The newest session's full definition, or null when the team has no session or its definition cannot be read.</summary>
-    private async Task<JsonObject?> LoadTemplateAsync(
-        ExamToolsCredentials credentials, IReadOnlyList<ExamToolsSession> listed, CancellationToken cancellationToken)
-    {
-        var newest = listed
-            .Where(s => !string.IsNullOrEmpty(s.SessionDef?.Id))
-            .OrderByDescending(s => s.Date)
-            .FirstOrDefault();
-        return newest is null
-            ? null
-            : await examToolsClient.GetSessionDefinitionAsync(credentials, newest.SessionDef!.Id!, cancellationToken);
-    }
-
-    private static JsonObject BuildBody(JsonObject template, Entities.Team team, Entities.BookingRequestSlot slot)
-    {
-        var body = new JsonObject();
-        foreach (var field in FormFields)
-        {
-            if (template.TryGetPropertyValue(field, out var value))
-            {
-                body[field] = value?.DeepClone();
-            }
-        }
-
-        body["_id"] = null; // null is what makes the call a create
-        body["start_date"] = slot.StartUtc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
-        body["duration"] = (int)(slot.EndUtc - slot.StartUtc).TotalSeconds;
-
-        // The team's standard text wins; with none set, the copied session's text is kept rather than blanked.
-        if (!string.IsNullOrEmpty(team.SessionPublicNotes))
-        {
-            body["notes"] = team.SessionPublicNotes;
-        }
-
-        if (!string.IsNullOrEmpty(team.SessionApplicantNotes))
-        {
-            body["emailText"] = team.SessionApplicantNotes;
-        }
-
-        return body;
-    }
-
     private async Task RecordAsync(Entities.Team team, Entities.BookingRequestSlot slot, DateTime now, string how, CancellationToken cancellationToken)
     {
         slot.ExamToolsSessionCreatedUtc = now;
         dbContext.AddAuditLog(null, "BookedSessionCreated", nameof(Entities.BookingRequestSlot), slot.Id,
             $"ExamTools session for the approved time starting {slot.StartUtc:u}: {how}.", now, teamId: team.Id);
         await dbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    /// <summary>Start times are compared to the minute, in UTC: ExamTools' feed carries seconds this app never sets.</summary>
-    private static DateTime Minute(DateTime value)
-    {
-        var utc = value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
-        return new DateTime(utc.Ticks - utc.Ticks % TimeSpan.TicksPerMinute, DateTimeKind.Utc);
     }
 }

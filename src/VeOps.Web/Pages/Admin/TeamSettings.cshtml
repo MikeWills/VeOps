@@ -1,6 +1,7 @@
 @page
 @using VeOps.Core.Admin
 @using VeOps.Core.Entities
+@using VeOps.Core.Booking
 @model VeOps.Web.Pages.Admin.TeamSettingsModel
 @{
     ViewData["Title"] = "Team Settings";
@@ -290,6 +291,41 @@ else
                 }
                 <button type="submit" class="btn-primary btn-sm" style="margin-top:8px;">Save</button>
             </form>
+        }
+
+        @if (Model.BookingSettings is { } scheduleZone)
+        {
+            <div class="section-head" style="margin-top:28px;"><h2>Recurring sessions</h2></div>
+            <p class="session-sub">
+                Creates each coming session in ExamTools for you, about every 5 minutes, by copying your team's newest session
+                (title, fee, VEC, seats, and the texts above) with the schedule's date, time and length. A date is made once:
+                changing or removing a schedule never changes a session that already exists, and a session you delete in
+                ExamTools stays deleted. Times are read in <b>@scheduleZone.TimeZoneId</b>, set under Candidate booking.
+            </p>
+            @foreach (var rule in Model.RecurringRules)
+            {
+                <p class="session-sub" style="margin:14px 0 0;"><b>@RecurringSessionRuleService.Describe(rule.Ordinal, rule.Weekday, rule.StartMinuteOfDay)</b> &middot; @(rule.Enabled ? "on" : "off")</p>
+                <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:4px;">
+                    <form method="post" asp-page-handler="SaveRecurringRule" style="display:contents;">
+                        <input type="hidden" name="TeamId" value="@Model.TeamId" />
+                        <input type="hidden" name="ruleId" value="@rule.Id" />
+                        @await Html.PartialAsync("_RecurringRuleFields", rule)
+                        <button type="submit" class="btn-secondary btn-sm">Save</button>
+                    </form>
+                    <form method="post" asp-page-handler="DeleteRecurringRule" style="display:contents;">
+                        <input type="hidden" name="TeamId" value="@Model.TeamId" />
+                        <input type="hidden" name="ruleId" value="@rule.Id" />
+                        <button type="submit" class="icon-action" title="Remove this schedule" aria-label="Remove this schedule"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                    </form>
+                </div>
+            }
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:12px;">
+                <form method="post" asp-page-handler="SaveRecurringRule" style="display:contents;">
+                    <input type="hidden" name="TeamId" value="@Model.TeamId" />
+                    @await Html.PartialAsync("_RecurringRuleFields", new RecurringSessionRule())
+                    <button type="submit" class="btn-primary btn-sm">Add schedule</button>
+                </form>
+            </div>
         }
 
         <div class="section-head" style="margin-top:28px;"><h2>ARRL session listing</h2></div>

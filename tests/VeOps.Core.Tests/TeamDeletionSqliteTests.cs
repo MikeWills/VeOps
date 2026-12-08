@@ -188,6 +188,9 @@ public class TeamDeletionSqliteTests
         dbContext.UserTeams.Add(new UserTeam { TeamId = team.Id, UserId = admin.Id });
         dbContext.WatchedLicenses.Add(new WatchedLicense { TeamId = team.Id, CallSign = "KE0ABC", AddedByUserId = admin.Id });
         dbContext.JobRunHistories.Add(new JobRunHistory { TeamId = team.Id, JobName = "Ingestion", StartedUtc = Now, Success = true });
+        var recurringRule = new RecurringSessionRule { TeamId = team.Id, CreatedUtc = Now };
+        recurringRule.Occurrences.Add(new RecurringSessionOccurrence { StartUtc = Now.AddDays(5), CreatedUtc = Now });
+        dbContext.RecurringSessionRules.Add(recurringRule);
         dbContext.AddAuditLog(admin.Id, "SomethingHappened", nameof(Session), session.Id, "details", Now, teamId: team.Id);
         await dbContext.SaveChangesAsync();
 
@@ -221,6 +224,8 @@ public class TeamDeletionSqliteTests
         Assert.Empty(await dbContext.UserTeams.ToListAsync());
         Assert.Empty(await dbContext.WatchedLicenses.ToListAsync());
         Assert.Empty(await dbContext.JobRunHistories.ToListAsync());
+        Assert.Empty(await dbContext.RecurringSessionRules.ToListAsync());
+        Assert.Empty(await dbContext.RecurringSessionOccurrences.ToListAsync());
     }
 
     /// <summary>
