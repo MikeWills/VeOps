@@ -30,6 +30,7 @@ public class TeamPipeline(
     MessageRuleService messageRuleService,
     Booking.BookingNotificationService bookingNotificationService,
     Booking.BookedSessionCreationService bookedSessionCreationService,
+    Booking.RecurringSessionCreationService recurringSessionCreationService,
     JobRunHistoryLogger jobRunHistoryLogger)
 {
     /// <summary>
@@ -64,6 +65,9 @@ public class TeamPipeline(
         if (onlySessionId is null)
         {
             await RunStepAsync("BookedSessionCreation", ct => bookedSessionCreationService.RunAsync(team, ct));
+            // After bookings, so a session an approved booking just made at a rule's start is found
+            // (and adopted) rather than doubled.
+            await RunStepAsync("RecurringSessionCreation", ct => recurringSessionCreationService.RunAsync(team, ct));
         }
 
         var ingestion = new IngestionResult();

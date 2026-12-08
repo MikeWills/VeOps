@@ -950,6 +950,77 @@ namespace VeOps.Core.Migrations
                     b.ToTable("ReconciliationFindings");
                 });
 
+            modelBuilder.Entity("VeOps.Core.Entities.RecurringSessionOccurrence", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Adopted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RuleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("StartUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RuleId", "StartUtc")
+                        .IsUnique();
+
+                    b.ToTable("RecurringSessionOccurrences");
+                });
+
+            modelBuilder.Entity("VeOps.Core.Entities.RecurringSessionRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DaysAhead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(60);
+
+                    b.Property<int>("DurationMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(90);
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("StartMinuteOfDay")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1110);
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Weekday")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId");
+
+                    b.ToTable("RecurringSessionRules");
+                });
+
             modelBuilder.Entity("VeOps.Core.Entities.Refund", b =>
                 {
                     b.Property<int>("Id")
@@ -2426,6 +2497,28 @@ namespace VeOps.Core.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("VeOps.Core.Entities.RecurringSessionOccurrence", b =>
+                {
+                    b.HasOne("VeOps.Core.Entities.RecurringSessionRule", "Rule")
+                        .WithMany("Occurrences")
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Rule");
+                });
+
+            modelBuilder.Entity("VeOps.Core.Entities.RecurringSessionRule", b =>
+                {
+                    b.HasOne("VeOps.Core.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+                });
+
             modelBuilder.Entity("VeOps.Core.Entities.Refund", b =>
                 {
                     b.HasOne("VeOps.Core.Entities.Payment", "Payment")
@@ -2786,6 +2879,11 @@ namespace VeOps.Core.Migrations
             modelBuilder.Entity("VeOps.Core.Entities.Payment", b =>
                 {
                     b.Navigation("Refunds");
+                });
+
+            modelBuilder.Entity("VeOps.Core.Entities.RecurringSessionRule", b =>
+                {
+                    b.Navigation("Occurrences");
                 });
 
             modelBuilder.Entity("VeOps.Core.Entities.Session", b =>
