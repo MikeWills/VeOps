@@ -150,6 +150,7 @@ public class ActionOutcomesTests
         object[] email = [.. Enum.GetValues<CandidateEmailSendResult>().Cast<object>()];
         object[] vec = [.. Enum.GetValues<VecSubmissionMarkResult>().Cast<object>()];
         object[] reprice = [.. Enum.GetValues<RepriceOutcome>().Cast<object>()];
+        object[] regenerate = [.. Enum.GetValues<RegenerateOutcome>().Cast<object>()];
         object[] waive = [.. Enum.GetValues<WaiveOutcome>().Cast<object>()];
         object[] completion = [.. Enum.GetValues<SessionActionResult>()
             .Select(r => (object)new SessionCompletionResult(r, 0))];
@@ -177,6 +178,7 @@ public class ActionOutcomesTests
             { "IssueRefund", o => ActionOutcomes.IssueRefund((RefundOutcome)o, 15m), refunds },
             { "CreateRetestPayment", o => ActionOutcomes.CreateRetestPayment((CandidateActionResult)o), candidate },
             { "RepricePayment", o => ActionOutcomes.RepricePayment((RepriceOutcome)o, 5m), reprice },
+            { "RegenerateLink", o => ActionOutcomes.RegenerateLink((RegenerateOutcome)o), regenerate },
             { "WaiveFee", o => ActionOutcomes.WaiveFee((WaiveOutcome)o), waive },
             { "ResendConfirmation", o => ActionOutcomes.ResendConfirmation((CandidateEmailSendResult)o), email },
             { "SendFelonyInstructions", o => ActionOutcomes.SendFelonyInstructions((CandidateEmailSendResult)o), email },

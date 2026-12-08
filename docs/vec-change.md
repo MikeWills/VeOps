@@ -78,3 +78,19 @@ Each payment is repriced by hand, one at a time. That is deliberate while there 
 - Repricing is one candidate at a time. A bulk "reprice everyone on this session" is not built.
 - ARRL-specific features (the VEC submission tracker, the ARRL session form) do not apply to a
   CAVEC session and have not been reviewed for CAVEC.
+
+## When a payment has no link: Regenerate link (2026-12-08)
+
+An unpaid payment can end up with no link: the stale-link cleanup removed it, or Square refused a new one.
+The link pass skips a cleaned-up payment on purpose (`SquareLinkPurgedUtc`), so before this there was no
+way back, and Reprice on such a payment reported "retries on the next automatic check" when nothing would.
+
+- **Candidate page → payment menu → Regenerate link** makes a new link for an unpaid payment that has none.
+  It refuses while any link exists (a second live link for one fee is how someone pays twice) and for a
+  cancelled session. Then use **Resend confirmation**, since the candidate was never sent this link.
+- Reprice and Regenerate both clear the purge stamp and restart `Payment.CreatedUtc`, so a new link on a
+  payment created months ago is not cleaned up again at once. The original date is kept in the audit entry
+  (`PaymentRepriced` / `PaymentLinkRegenerated`). Reprice shows only where the amount is wrong; Regenerate
+  only where it is not, so the two never appear together.
+- The cleanup itself now also waits until the **session** started more than `PurgeUnpaidLinkDays` ago
+  (`docs/payment-link-purge.md`), so a candidate who registers months ahead keeps the link they need.
