@@ -1,4 +1,4 @@
-﻿namespace VeOps.Core.Entities;
+namespace VeOps.Core.Entities;
 
 /// <summary>
 /// Not in the original shared data model — added as a multi-team foundation. A Team is the group
@@ -24,6 +24,18 @@ public class Team
     public string? ExamToolsPassword { get; set; }
     /// <summary>Per-team override of the global ExamToolsOptions.BaseUrl appsettings default (e.g. a dev team running against https://examtools.dev while others run against https://alpha.exam.tools from the same deployment) — null means "use the global default." See docs/examtools-api.md.</summary>
     public string? ExamToolsBaseUrl { get; set; }
+
+    /// <summary>
+    /// Markdown for ExamTools' "Publicly visible notes" box (<c>notes</c> on the session definition),
+    /// sent unchanged on every session this app creates (#580, Phase 2). The same text goes on every
+    /// session a team runs, so it is held once here rather than typed per session. Null keeps whatever
+    /// the copied session already had rather than blanking the box. Never applied to a session that
+    /// already exists.
+    /// </summary>
+    public string? SessionPublicNotes { get; set; }
+
+    /// <summary>Markdown for ExamTools' "Notes for applicant (email)" box (<c>emailText</c>). See <see cref="SessionPublicNotes"/>.</summary>
+    public string? SessionApplicantNotes { get; set; }
 
     // Zoom credentials — nullable. Unlike ExamTools/Square/Email, this team's own separate Zoom
     // subscription/S2S OAuth app (confirmed with the user — not shared across teams).
@@ -266,6 +278,19 @@ public class Team
     /// has. Optional — blank is a complete configuration, not an unfinished one.</para>
     /// </summary>
     public string? ArrlSubmissionNamePostfix { get; set; }
+
+    // ── ARRL session listing (#590) ── standing answers on ARRL's session registration form, which is
+    // what produces the public listing. Free text on purpose: the contact name in particular is whatever
+    // ARRL will print, and may change (a nickname in place of a legal name).
+    public string? ArrlListingSponsor { get; set; }
+    public string? ArrlListingContactName { get; set; }
+    public string? ArrlListingContactCallSign { get; set; }
+    public string? ArrlListingContactPhone { get; set; }
+    public string? ArrlListingContactEmail { get; set; }
+    public string? ArrlListingCity { get; set; }
+    public string? ArrlListingState { get; set; }
+    public string? ArrlListingZip { get; set; }
+    public bool ArrlListingWalkInsAccepted { get; set; }
 
     /// <summary>Whether the form's email address is the session lead's or one fixed team address. Null means nobody has chosen, which is <b>not</b> the same as choosing the lead.</summary>
     public ArrlSubmissionEmailSource? ArrlSubmissionEmailSource { get; set; }

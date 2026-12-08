@@ -253,3 +253,18 @@ the page a Session Manager works a session from. `ExamToolsLinks.SessionUrl` bui
 (`Team.ExamToolsBaseUrl`, else the deployment default) so a team on examtools.dev links to examtools.dev, and returns
 null for a host that is not http(s). The session page shows it as "ExamTools — Open session", in a new tab. The public
 sign-up page for the same session is `{host}/{session _id}`; that is the page candidates see, not this one.
+
+### Reading a definition, and the two text boxes (verified 2026-12-08, read-only, live MARC session)
+
+- `GET /api/veUser/addEditSession/{sessionDef._id}` returns the session definition as the edit form loads it. The
+  plain session detail (`GET /api/veUser/sessions/{id}`) does **not** carry the two text boxes; this does.
+- **Publicly visible notes** is `notes`, **Notes for applicant (email)** is `emailText`. Both are Markdown strings
+  (headings, an image, links), a few thousand characters. `description` is also present and was empty.
+- The stored definition adds server bookkeeping that a create must not send: `created`, `modified`, `owner`,
+  `ownerDoc`, `teamDoc`, `instanceDoc`, `id`, `__v`.
+- A team's saved locations: `GET /api/teams/{teamObjectId}/locations` — each has `type` (`bare` for a remote
+  location named for a person's call sign or a place, `full` for a physical address), `addrName`, `city`, `state`,
+  `zip`. The team's object id is `team` on each entry of `GET /api/teams/team`. A session created before saved
+  locations existed can have `teamLoc: null` with `city`/`state`/`zip` set directly (the live MARC sessions do).
+- `GET /api/veUser/sessions?team=` takes the **team code** (`teamDoc.teamId`, e.g. `MARC`), not the object id; with
+  the object id it answers 200 and an empty list. With no `team` it returns every team the login belongs to.

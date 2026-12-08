@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 
 namespace VeOps.Core.ExamTools;
@@ -91,6 +92,57 @@ public sealed class ExamToolsClient : IExamToolsClient, IDisposable
         var export = await GetJsonAsync<ExamToolsFullExport>(
             credentials, $"/api/veUser/sessions/{Uri.EscapeDataString(examToolsSessionId)}/export/full.json", cancellationToken);
         return export?.ResolveVes() ?? [];
+    }
+
+    public Task<JsonObject?> GetSessionDefinitionAsync(ExamToolsCredentials credentials, string sessionDefinitionId, CancellationToken cancellationToken) =>
+        GetJsonAsync<JsonObject>(
+            credentials, $"/api/veUser/addEditSession/{Uri.EscapeDataString(sessionDefinitionId)}", cancellationToken, treatNotFoundAsEmpty: true);
+
+    /// <summary>
+    /// <c>POST /api/veUser/addEditSession</c>. An expired cookie takes the same one forced re-login and
+    /// one retry as a read — safe for a create because that answer (401/403 or a sign-in page) means
+    /// nothing was processed. A 403 that carries ExamTools' own error message, such as "Invalid Team",
+    /// is a refusal of the body rather than an expired cookie, so it is reported with that message and
+    /// not retried as a second login's worth of the same answer.
+    /// </summary>
+    public async Task CreateSessionAsync(ExamToolsCredentials credentials, JsonObject definition, CancellationToken cancellationToken)
+    {
+        const string relativeUrl = "/api/veUser/addEditSession";
+        var teamSession = GetOrCreateTeamSession(credentials.TeamId, credentials.BaseUrl);
+        await EnsureLoggedInAsync(teamSession, credentials, forceRelogin: false, cancellationToken);
+
+        var json = definition.ToJsonString();
+        async Task<(HttpResponseMessage Response, string Body)> SendAsync()
+        {
+            using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            var r = await teamSession.HttpClient.PostAsync(relativeUrl, content, cancellationToken);
+            return (r, await r.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        var (response, body) = await SendAsync();
+        var refusal = response.StatusCode == HttpStatusCode.Forbidden ? TryReadErrorMessage(body) : null;
+        var signedOut = response.StatusCode == HttpStatusCode.Unauthorized
+                        || (response.StatusCode == HttpStatusCode.Forbidden && refusal is null);
+        if (signedOut || IsHtml(response, body))
+        {
+            _logger.LogInformation(
+                "ExamTools returned {StatusCode} for the session create (team {TeamId}) — session cookie likely expired, re-authenticating",
+                (int)response.StatusCode, credentials.TeamId);
+            await EnsureLoggedInAsync(teamSession, credentials, forceRelogin: true, cancellationToken);
+            response.Dispose();
+            (response, body) = await SendAsync();
+            refusal = response.StatusCode == HttpStatusCode.Forbidden ? TryReadErrorMessage(body) : null;
+        }
+
+        if (response.StatusCode != HttpStatusCode.OK || IsHtml(response, body))
+        {
+            var detail = refusal ?? TryReadErrorMessage(body) ?? $"HTTP {(int)response.StatusCode}";
+            response.Dispose();
+            throw new HttpRequestException($"ExamTools refused the session create (team {credentials.TeamId}): {detail}");
+        }
+
+        response.Dispose();
+        _logger.LogInformation("Created a session in ExamTools for team {TeamId}", credentials.TeamId);
     }
 
     public Task<ExamToolsApplicantDetail?> GetApplicantDetailAsync(ExamToolsCredentials credentials, string examToolsSessionId, string applicantId, CancellationToken cancellationToken) =>

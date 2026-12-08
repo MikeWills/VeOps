@@ -1080,8 +1080,4 @@ footer.roster { margin-top: 28px; background: var(--surface); border: 1px solid 
 }
 .vesm .token-chip:hover { color: var(--ink); border-color: var(--ink-soft); }
 
-/* Booking requests waiting on a decision (#580): one block per request, its approve buttons wrapping
-   on a phone. Two classes where it fights `.vesm button`, per the specificity note in CLAUDE.md. */
-.vesm .booking-request { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--rule, #8884); }
-.vesm .booking-request > div:first-child { flex: 1 1 100%; }
-.vesm .inline-form { display: inline; margin: 0; }
+.vesm .export-links { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

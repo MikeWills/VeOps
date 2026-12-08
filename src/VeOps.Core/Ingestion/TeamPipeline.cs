@@ -29,6 +29,7 @@ public class TeamPipeline(
     PaymentGenerationService paymentGenerationService,
     MessageRuleService messageRuleService,
     Booking.BookingNotificationService bookingNotificationService,
+    Booking.BookedSessionCreationService bookedSessionCreationService,
     JobRunHistoryLogger jobRunHistoryLogger)
 {
     /// <summary>
@@ -56,6 +57,15 @@ public class TeamPipeline(
     public async Task<TeamPipelineResult> RunAsync(Team team, string jobNamePrefix, int? onlySessionId, CancellationToken cancellationToken)
     {
         var failedSteps = 0;
+
+        // Sessions for approved bookings (#580, Phase 2) come first, so ingestion in this same pass
+        // already sees what was just created. Team-wide only: a session's refresh button belongs to a
+        // session that exists, and these requests have none yet.
+        if (onlySessionId is null)
+        {
+            await RunStepAsync("BookedSessionCreation", ct => bookedSessionCreationService.RunAsync(team, ct));
+        }
+
         var ingestion = new IngestionResult();
         await RunStepAsync("SessionIngestion", async ct => ingestion = onlySessionId is { } ingestSessionId
             ? await ingestionService.RefreshSessionCandidatesAsync(team, ingestSessionId, ct)
