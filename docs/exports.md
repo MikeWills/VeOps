@@ -16,7 +16,8 @@
 ## ARRL session registration form (#590)
 
 **Sessions → ARRL form** downloads ARRL's text form filled in for the *upcoming, non-cancelled* sessions matching
-the current filters, for **one team** (it carries that team's sponsor and contact). The earliest session is item 1;
+the current filters (or, with **ARRL form for selected**, just the rows ticked in the list's last column; ticks win over
+the filters, only cover the page on screen, and are still limited to what the user may see), for **one team** (it carries that team's sponsor and contact). The earliest session is item 1;
 the rest go under item 4 (ARRL allows up to a year of dates). Times are Eastern. Standing answers live in
 **Team Settings → ARRL session listing** (sponsor, contact name/call/phone/email, city/state/ZIP, walk-ins) as
 free text — the contact name is printed as typed, so changing it is one field. It refuses, naming what is missing,

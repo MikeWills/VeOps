@@ -12,6 +12,13 @@
         <h1>Sessions</h1>
     </div>
     <div class="export-links">
+        @* The ticked rows' checkboxes live in the table below and point at this form by id (form="arrlPickForm"):
+           a form cannot wrap them, because the rows already hold their own action forms and forms do not nest. *@
+        <form method="get" id="arrlPickForm" style="display:inline;">
+            <input type="hidden" name="handler" value="ArrlForm" />
+            @if (Model.TeamId is { } pickTeamId) { <input type="hidden" name="teamId" value="@pickTeamId" /> }
+            <button type="submit" class="btn-secondary btn-sm" title="Download ARRL's session registration form for just the sessions ticked below (one team at a time). Nothing ticked: use the filters, as the ARRL form button does.">ARRL form for selected</button>
+        </form>
         <a class="btn-secondary btn-sm" href="@Model.BuildExportUrl()" title="Download every session matching the filters below as a spreadsheet file — dates and times only, no candidate information">Export CSV</a>
         <a class="btn-secondary btn-sm" href="@Model.BuildArrlFormUrl()" title="Download ARRL's session registration form, filled in for the upcoming sessions matching the filters (one team at a time)">ARRL form</a>
     </div>
@@ -108,12 +115,13 @@
             }
             <th></th>
             <th></th>
+            <th title="Tick sessions to put on the ARRL form">ARRL</th>
         </tr>
     </thead>
     <tbody>
         @if (Model.Sessions.Count == 0)
         {
-            <tr><td colspan="9">No sessions match this filter.</td></tr>
+            <tr><td colspan="10">No sessions match this filter.</td></tr>
         }
         @foreach (var session in Model.Sessions)
         {
@@ -179,6 +187,15 @@
                                 <button type="button" class="item danger" data-open-modal="deleteSessionModal-@session.Id">Delete session</button>
                             }
                         </div>
+                    }
+                </td>
+                @* Not the row's own click target (app.js ignores clicks on inputs). Outside any form on purpose:
+                   it joins #arrlPickForm by id. *@
+                <td>
+                    @if (session.StatusChipLabel != "Cancelled" && !session.IsPast)
+                    {
+                        <input type="checkbox" name="pick" value="@session.Id" form="arrlPickForm"
+                               title="Include on the ARRL form" aria-label="Include @session.TitleLine on the ARRL form" />
                     }
                 </td>
             </tr>
