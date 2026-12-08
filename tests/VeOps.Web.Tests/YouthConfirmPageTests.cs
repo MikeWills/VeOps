@@ -192,4 +192,40 @@ public class YouthConfirmPageTests
         Assert.False(candidate.DeclaredUnder13);
         Assert.Null(candidate.CoppaFormSentConfirmedUtc);
     }
+
+    /// <summary>
+    /// A $0 youth rate (CAVEC): there is no checkout to redirect to, so the page tells the candidate
+    /// plainly that nothing is owed, and the payment is no longer waiting to be paid. This payment has
+    /// no Square link, so the whole path runs without Square.
+    /// </summary>
+    [Fact]
+    public async Task PostingWithAZeroYouthRate_TellsTheCandidateNothingIsOwed_AndWaivesThePayment()
+    {
+        using var factory = new WebAppFactory();
+        var (token, candidateId) = await SeedUnpaidYouthEligibleCandidateAsync(factory);
+        using (var seed = factory.Services.CreateScope())
+        {
+            var seedDb = seed.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await seedDb.FeeConfigurations.SingleAsync(f => f.ExamFeeAmount == 15m && f.YouthExamFeeAmount == 5m)).YouthExamFeeAmount = 0m;
+            await seedDb.SaveChangesAsync();
+        }
+        using var client = factory.CreateClient();
+        var antiforgery = await AntiforgeryTokenAsync(client, Url(token));
+
+        var response = await client.PostAsync(Url(token), new FormUrlEncodedContent([
+            new KeyValuePair<string, string>("__RequestVerificationToken", antiforgery),
+            new KeyValuePair<string, string>("Input.ConfirmYouth", "true"),
+            new KeyValuePair<string, string>("Input.DeclaredUnder13", "false")
+        ]));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); // not a redirect: there is nowhere to send them
+        Assert.Contains("nothing to pay", await response.Content.ReadAsStringAsync());
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var payment = await db.Payments.SingleAsync(p => p.CandidateId == candidateId);
+        Assert.Equal(PaymentStatus.NotApplicable, payment.Status);
+        Assert.Equal(0m, payment.Amount);
+        Assert.Contains(await db.AuditLogs.ToListAsync(), a => a.Action == "PaymentWaived" && a.UserId is null);
+    }
 }
