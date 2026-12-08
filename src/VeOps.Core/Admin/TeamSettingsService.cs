@@ -219,6 +219,48 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
         return TeamActionResult.Success;
     }
 
+    /// <summary>
+    /// Saves the two standard texts every created session carries (#580, Phase 2). The Markdown is kept
+    /// exactly as typed apart from two things: a browser's <c>\r\n</c> becomes <c>\n</c> (ExamTools' own
+    /// stored text uses bare newlines), and a text that is only whitespace is stored as nothing. Not
+    /// trimmed otherwise — leading spaces are list nesting. The audit entry records lengths, not text.
+    /// </summary>
+    public async Task<TeamActionResult> UpdateSessionTextAsync(
+        int teamId, string? publicNotes, string? applicantNotes, int userId, CancellationToken cancellationToken)
+    {
+        var team = await dbContext.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancellationToken);
+        if (team is null)
+        {
+            return TeamActionResult.NotFound;
+        }
+
+        var publicText = NormalizeSessionText(publicNotes);
+        var applicantText = NormalizeSessionText(applicantNotes);
+        if ((publicText?.Length ?? 0) > MaxSessionTextLength || (applicantText?.Length ?? 0) > MaxSessionTextLength)
+        {
+            return TeamActionResult.InvalidSessionText;
+        }
+
+        team.SessionPublicNotes = publicText;
+        team.SessionApplicantNotes = applicantText;
+        dbContext.AddAuditLog(userId, "TeamSessionTextUpdated", nameof(Team), teamId,
+            $"Session text: public notes {publicText?.Length ?? 0} characters, applicant notes {applicantText?.Length ?? 0} characters.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: teamId);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TeamActionResult.Success;
+    }
+
+    private static string? NormalizeSessionText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return text.Replace("\r\n", "\n").Replace('\r', '\n');
+    }
+
     public async Task<TeamActionResult> UpdateIntegrationSwitchesAsync(
         int teamId, bool overridesEnabled, bool zoom, bool discord, bool square, bool email, int userId, CancellationToken cancellationToken)
     {
@@ -352,6 +394,9 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
 
     /// <summary>Largest logo accepted. A logo is a small branding image; anything approaching this is a photo pasted in by mistake, and every byte here is added to every email the team ever sends.</summary>
     public const int MaxLogoBytes = 200 * 1024;
+
+    /// <summary>Each session text is Markdown a person typed; real ones run to a few thousand characters. The cap only stops a runaway paste.</summary>
+    public const int MaxSessionTextLength = 20_000;
 
     /// <summary>
     /// Stores (or, with null <paramref name="content"/>, clears) the team's email logo.
@@ -744,7 +789,10 @@ public enum TeamActionResult
     ArrlSubmissionEmailRequired,
 
     /// <summary>A booking setting was outside its allowed range, or the time zone is not a real one (#580).</summary>
-    InvalidBookingSettings
+    InvalidBookingSettings,
+
+    /// <summary>A session text (public notes or applicant notes) was longer than the allowed length (#580).</summary>
+    InvalidSessionText
 }
 
 /// <summary>A team's booking rules as one value, for the settings screen to read and write (#580).</summary>

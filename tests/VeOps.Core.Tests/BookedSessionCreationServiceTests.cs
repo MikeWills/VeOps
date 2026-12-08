@@ -1,0 +1,388 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using VeOps.Core.Booking;
+using VeOps.Core.Data;
+using VeOps.Core.Entities;
+using VeOps.Core.ExamTools;
+using Xunit;
+
+namespace VeOps.Core.Tests;
+
+/// <summary>
+/// Creating the ExamTools session for an approved booking (#580, Phase 2). The session is a copy of the
+/// team's most recent session with this booking's time, length and the team's standard texts — which is
+/// what a Session Manager does by hand — so nothing about a team's usual setup (title, fee, VEC, seat
+/// limit, contact) has to be re-entered here.
+///
+/// <para>Scan-based like every job: an approved slot with no <c>ExamToolsSessionCreatedUtc</c> needs a
+/// session. A crash after ExamTools accepted the create but before it was recorded is healed by looking
+/// the start time up in the team's session list first, so a retry never makes a second session.</para>
+/// </summary>
+public class BookedSessionCreationServiceTests
+{
+    private static readonly DateTime Now = new(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Start = new(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc);
+
+    private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utcNow, TimeSpan.Zero);
+    }
+
+    private sealed class FakeExamTools : IExamToolsClient
+    {
+        public List<ExamToolsSession> Sessions { get; } = [];
+        public Dictionary<string, JsonObject> Definitions { get; } = new();
+        public List<JsonObject> Created { get; } = [];
+        public int ListCalls { get; private set; }
+        public int DefinitionCalls { get; private set; }
+        public Exception? ThrowOnCreate { get; set; }
+
+        public Task<IReadOnlyList<ExamToolsSession>> GetTeamSessionsAsync(ExamToolsCredentials credentials, CancellationToken cancellationToken)
+        {
+            ListCalls++;
+            return Task.FromResult<IReadOnlyList<ExamToolsSession>>(Sessions.ToList());
+        }
+
+        public Task<JsonObject?> GetSessionDefinitionAsync(ExamToolsCredentials credentials, string sessionDefinitionId, CancellationToken cancellationToken)
+        {
+            DefinitionCalls++;
+            return Task.FromResult(Definitions.TryGetValue(sessionDefinitionId, out var d) ? (JsonObject?)d.DeepClone() : null);
+        }
+
+        public Task CreateSessionAsync(ExamToolsCredentials credentials, JsonObject definition, CancellationToken cancellationToken)
+        {
+            if (ThrowOnCreate is not null)
+            {
+                throw ThrowOnCreate;
+            }
+
+            Created.Add((JsonObject)definition.DeepClone());
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ExamToolsSession>> GetTeamClosedSessionsAsync(ExamToolsCredentials credentials, DateOnly startDateUtc, DateOnly endDateInclusiveUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ExamToolsApplicant>> GetSessionApplicantsAsync(ExamToolsCredentials credentials, string examToolsSessionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ExamToolsVe>> GetSessionVeRosterAsync(ExamToolsCredentials credentials, string examToolsSessionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ExamToolsApplicantDetail?> GetApplicantDetailAsync(ExamToolsCredentials credentials, string examToolsSessionId, string applicantId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<VecArchiveDownload> DownloadVecArchiveAsync(ExamToolsCredentials credentials, string examToolsSessionId, string vecCode, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private static ExamToolsSession ListedSession(string id, string defId, DateTime date) => new()
+    {
+        Id = id,
+        Date = date,
+        State = "pend",
+        SessionDef = new ExamToolsSessionDef { Id = defId, Summary = "Testing" }
+    };
+
+    /// <summary>A definition as ExamTools returns it for editing: the form's own fields plus server bookkeeping the create call must not send back.</summary>
+    private static JsonObject Definition(string notes = "old public notes", string emailText = "old applicant notes") => new()
+    {
+        ["_id"] = "def-latest",
+        ["team"] = "team-object-id",
+        ["teamLoc"] = null,
+        ["vec"] = "cavec",
+        ["teamLeadCallsign"] = "WX0MIK",
+        ["summary"] = "Testing for Minnesotans by Minnesotans",
+        ["duration"] = 3600,
+        ["online_session"] = true,
+        ["schedule_only"] = false,
+        ["prereg_required"] = false,
+        ["invite_only"] = false,
+        ["no_pin"] = false,
+        ["max_participants"] = 2,
+        ["elements"] = new JsonArray(),
+        ["test_fee"] = 5,
+        ["time_zone"] = "America/Chicago",
+        ["start_date"] = "2027-02-17T02:30:00.000Z",
+        ["city"] = "Mankato",
+        ["state"] = "MN",
+        ["zip"] = "56001-",
+        ["contactEmail"] = "lead@example.com",
+        ["cveNotification"] = true,
+        ["interval"] = 1,
+        ["description"] = "",
+        ["notes"] = notes,
+        ["emailText"] = emailText,
+        // Server bookkeeping — none of this belongs in a create.
+        ["created"] = "2026-11-01T00:00:00.000Z",
+        ["modified"] = "2026-11-02T00:00:00.000Z",
+        ["owner"] = "owner-id",
+        ["ownerDoc"] = new JsonObject { ["name"] = "Someone" },
+        ["teamDoc"] = new JsonObject { ["name"] = "A Team" },
+        ["instanceDoc"] = new JsonObject { ["x"] = 1 },
+        ["id"] = "def-latest",
+        ["__v"] = 3
+    };
+
+    private sealed record Setup(AppDbContext Db, BookedSessionCreationService Service, FakeExamTools ExamTools, Team Team);
+
+    private static async Task<Setup> CreateAsync(bool examToolsConfigured = true, bool withTemplate = true,
+        string? publicNotes = "# Team public notes", string? applicantNotes = "## Team applicant notes")
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var team = new Team
+        {
+            Name = "TESTTEAM",
+            CreatedUtc = Now,
+            ExamToolsTeamCode = examToolsConfigured ? "MARC" : null,
+            ExamToolsUsername = examToolsConfigured ? "user" : null,
+            ExamToolsPassword = examToolsConfigured ? "pass" : null,
+            SessionPublicNotes = publicNotes,
+            SessionApplicantNotes = applicantNotes
+        };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+
+        var examTools = new FakeExamTools();
+        if (withTemplate)
+        {
+            examTools.Sessions.Add(ListedSession("s-old", "def-old", new DateTime(2026, 12, 16, 2, 30, 0, DateTimeKind.Utc)));
+            examTools.Sessions.Add(ListedSession("s-latest", "def-latest", new DateTime(2027, 2, 17, 2, 30, 0, DateTimeKind.Utc)));
+            examTools.Definitions["def-latest"] = Definition();
+            examTools.Definitions["def-old"] = Definition(notes: "STALE", emailText: "STALE");
+        }
+
+        var service = new BookedSessionCreationService(
+            db, examTools, Options.Create(new ExamToolsOptions { BaseUrl = "https://examtools.dev" }),
+            new FixedTimeProvider(Now), NullLogger<BookedSessionCreationService>.Instance);
+        return new Setup(db, service, examTools, team);
+    }
+
+    private static async Task<BookingRequestSlot> AddApprovedSlotAsync(
+        Setup setup, DateTime? start = null, int minutes = 60, BookingSlotStatus status = BookingSlotStatus.Approved,
+        Team? team = null, DateTime? createdUtc = null)
+    {
+        var s = start ?? Start;
+        var request = new BookingRequest
+        {
+            TeamId = (team ?? setup.Team).Id,
+            CandidateName = "Pat Candidate",
+            Email = "pat@example.com",
+            Levels = ExamLevels.Technician,
+            Status = BookingStatus.Approved,
+            CreatedUtc = Now.AddDays(-1)
+        };
+        var slot = new BookingRequestSlot { StartUtc = s, EndUtc = s.AddMinutes(minutes), Status = status, ExamToolsSessionCreatedUtc = createdUtc };
+        request.Slots.Add(slot);
+        setup.Db.BookingRequests.Add(request);
+        await setup.Db.SaveChangesAsync();
+        return slot;
+    }
+
+    [Fact]
+    public async Task AnApprovedBooking_CreatesASessionCopiedFromTheLatestOne_WithItsOwnTimeAndLength()
+    {
+        var setup = await CreateAsync();
+        var slot = await AddApprovedSlotAsync(setup, minutes: 90);
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Equal(new BookedSessionResult(Created: 1, Adopted: 0, Failed: 0), result);
+        var body = Assert.Single(setup.ExamTools.Created);
+        Assert.Null(body["_id"]);                                             // null is what makes it a create
+        Assert.Equal("2026-12-20T15:00:00.000Z", body["start_date"]!.GetValue<string>());
+        Assert.Equal(5400, body["duration"]!.GetValue<int>());                 // seconds
+        // Everything the team usually sets comes from the session it copies.
+        Assert.Equal("cavec", body["vec"]!.GetValue<string>());
+        Assert.Equal(5, body["test_fee"]!.GetValue<int>());
+        Assert.Equal("WX0MIK", body["teamLeadCallsign"]!.GetValue<string>());
+        Assert.Equal("Testing for Minnesotans by Minnesotans", body["summary"]!.GetValue<string>());
+        Assert.Equal("team-object-id", body["team"]!.GetValue<string>());
+        Assert.Equal(2, body["max_participants"]!.GetValue<int>());
+
+        var saved = await setup.Db.BookingRequestSlots.SingleAsync(s => s.Id == slot.Id);
+        Assert.Equal(Now, saved.ExamToolsSessionCreatedUtc);
+        var audit = Assert.Single(setup.Db.AuditLogs, a => a.Action == "BookedSessionCreated");
+        Assert.Equal(setup.Team.Id, audit.TeamId);
+    }
+
+    [Fact]
+    public async Task TheCopyIsFromTheNewestSession_NotTheFirstInTheList()
+    {
+        var setup = await CreateAsync();
+        await AddApprovedSlotAsync(setup);
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        // def-old carries "STALE" texts; the newest session's definition is the one copied.
+        var body = Assert.Single(setup.ExamTools.Created);
+        Assert.NotEqual("STALE", body["notes"]!.GetValue<string>());
+        Assert.Equal(1, setup.ExamTools.DefinitionCalls);
+    }
+
+    [Fact]
+    public async Task ServerBookkeeping_IsNotSentBack()
+    {
+        var setup = await CreateAsync();
+        await AddApprovedSlotAsync(setup);
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        var body = Assert.Single(setup.ExamTools.Created);
+        foreach (var key in new[] { "created", "modified", "owner", "ownerDoc", "teamDoc", "instanceDoc", "id", "__v" })
+        {
+            Assert.False(body.ContainsKey(key), $"'{key}' is server bookkeeping and must not be sent");
+        }
+    }
+
+    [Fact]
+    public async Task TheTeamsStandardTexts_ReplaceTheCopiedOnes()
+    {
+        var setup = await CreateAsync(publicNotes: "# Standard public", applicantNotes: "## Standard applicant");
+        await AddApprovedSlotAsync(setup);
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        var body = Assert.Single(setup.ExamTools.Created);
+        Assert.Equal("# Standard public", body["notes"]!.GetValue<string>());
+        Assert.Equal("## Standard applicant", body["emailText"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task WithNoStandardText_TheCopiedTextIsKept()
+    {
+        var setup = await CreateAsync(publicNotes: null, applicantNotes: null);
+        await AddApprovedSlotAsync(setup);
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        var body = Assert.Single(setup.ExamTools.Created);
+        Assert.Equal("old public notes", body["notes"]!.GetValue<string>());
+        Assert.Equal("old applicant notes", body["emailText"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ASessionAlreadyAtThatStart_IsAdopted_NotCreatedAgain()
+    {
+        var setup = await CreateAsync();
+        // The create reached ExamTools but the app died before recording it.
+        setup.ExamTools.Sessions.Add(ListedSession("s-made", "def-made", Start));
+        var slot = await AddApprovedSlotAsync(setup);
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Equal(new BookedSessionResult(Created: 0, Adopted: 1, Failed: 0), result);
+        Assert.Empty(setup.ExamTools.Created);
+        Assert.Equal(Now, (await setup.Db.BookingRequestSlots.SingleAsync(s => s.Id == slot.Id)).ExamToolsSessionCreatedUtc);
+    }
+
+    [Fact]
+    public async Task TwoBookingsAtOneStart_WithOneSessionAlreadyThere_AdoptsOneAndCreatesOne()
+    {
+        var setup = await CreateAsync();
+        setup.ExamTools.Sessions.Add(ListedSession("s-made", "def-made", Start));
+        await AddApprovedSlotAsync(setup);
+        await AddApprovedSlotAsync(setup);
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        // Two leads can cover one time, so two bookings at one start are two sessions, not one.
+        Assert.Equal(new BookedSessionResult(Created: 1, Adopted: 1, Failed: 0), result);
+        Assert.Single(setup.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task ARunThatFindsNothingToDo_NeverCallsExamTools()
+    {
+        var setup = await CreateAsync();
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Equal(new BookedSessionResult(0, 0, 0), result);
+        Assert.Equal(0, setup.ExamTools.ListCalls);
+        Assert.Equal(0, setup.ExamTools.DefinitionCalls);
+    }
+
+    [Theory]
+    [InlineData(BookingSlotStatus.Open)]
+    [InlineData(BookingSlotStatus.Superseded)]
+    public async Task OnlyAnApprovedSlotGetsASession(BookingSlotStatus status)
+    {
+        var setup = await CreateAsync();
+        await AddApprovedSlotAsync(setup, status: status);
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Empty(setup.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task AnAlreadyRecordedSlot_IsNotCreatedAgain()
+    {
+        var setup = await CreateAsync();
+        await AddApprovedSlotAsync(setup, createdUtc: Now.AddHours(-1));
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Empty(setup.ExamTools.Created);
+        Assert.Equal(0, setup.ExamTools.ListCalls);
+    }
+
+    [Fact]
+    public async Task ASlotWhoseStartHasPassed_IsLeftAlone()
+    {
+        var setup = await CreateAsync();
+        await AddApprovedSlotAsync(setup, start: Now.AddMinutes(-5));
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Empty(setup.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task AnotherTeamsBooking_IsNotThisTeamsToCreate()
+    {
+        var setup = await CreateAsync();
+        var other = new Team { Name = "OTHER", CreatedUtc = Now };
+        setup.Db.Teams.Add(other);
+        await setup.Db.SaveChangesAsync();
+        await AddApprovedSlotAsync(setup, team: other);
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Empty(setup.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task WithNoSessionToCopy_NothingIsCreated_AndTheSlotStaysForNextTime()
+    {
+        var setup = await CreateAsync(withTemplate: false);
+        var slot = await AddApprovedSlotAsync(setup);
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Equal(new BookedSessionResult(Created: 0, Adopted: 0, Failed: 1), result);
+        Assert.Empty(setup.ExamTools.Created);
+        Assert.Null((await setup.Db.BookingRequestSlots.SingleAsync(s => s.Id == slot.Id)).ExamToolsSessionCreatedUtc);
+    }
+
+    [Fact]
+    public async Task WhenExamToolsRefusesTheCreate_TheSlotIsNotRecorded_AndNothingEscapes()
+    {
+        var setup = await CreateAsync();
+        setup.ExamTools.ThrowOnCreate = new HttpRequestException("403 Invalid Team");
+        var slot = await AddApprovedSlotAsync(setup);
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Equal(new BookedSessionResult(Created: 0, Adopted: 0, Failed: 1), result);
+        Assert.Null((await setup.Db.BookingRequestSlots.SingleAsync(s => s.Id == slot.Id)).ExamToolsSessionCreatedUtc);
+        Assert.Empty(setup.Db.AuditLogs.Where(a => a.Action == "BookedSessionCreated"));
+    }
+
+    [Fact]
+    public async Task WithoutExamToolsCredentials_NothingIsCalled()
+    {
+        var setup = await CreateAsync(examToolsConfigured: false);
+        await AddApprovedSlotAsync(setup);
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Equal(new BookedSessionResult(0, 0, 0), result);
+        Assert.Equal(0, setup.ExamTools.ListCalls);
+    }
+}

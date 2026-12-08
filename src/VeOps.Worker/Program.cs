@@ -132,6 +132,7 @@ builder.Services.AddScoped<SquarePaymentLinkPurgeService>();
 builder.Services.AddScoped<RefundStatusService>();
 builder.Services.AddScoped<VeOps.Core.Booking.BookingExpiryService>();
 builder.Services.AddScoped<VeOps.Core.Booking.BookingNotificationService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookedSessionCreationService>();
 
 // No EmailOptions to Configure<> anymore — SmtpHost/Port/Username/Password/UseStartTls all live on
 // Team now (multi-team, see docs/multi-team.md).

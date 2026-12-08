@@ -321,6 +321,9 @@ namespace VeOps.Core.Migrations
                     b.Property<DateTime>("EndUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("ExamToolsSessionCreatedUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("TEXT");
 
@@ -1381,6 +1384,12 @@ namespace VeOps.Core.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(30);
+
+                    b.Property<string>("SessionApplicantNotes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SessionPublicNotes")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("SmtpHost")
                         .HasColumnType("TEXT");

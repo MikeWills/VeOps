@@ -64,6 +64,13 @@ public class BookingRequestSlot
     public DateTime EndUtc { get; set; }
 
     public BookingSlotStatus Status { get; set; } = BookingSlotStatus.Open;
+
+    /// <summary>
+    /// When the ExamTools session for this approved time was created (or found already made). Both the
+    /// "needs a session" filter and the idempotency guard, like every other marker here; null stays
+    /// null on a failed create so the next run retries.
+    /// </summary>
+    public DateTime? ExamToolsSessionCreatedUtc { get; set; }
 }
 
 /// <summary>

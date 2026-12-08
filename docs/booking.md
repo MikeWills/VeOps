@@ -60,8 +60,8 @@ that change how this is built:
 
 1. **Phase 1** — availability, booking settings and durations, public booking page, approval list on
    the Sessions page, the every-page banner, emails. No ExamTools write.
-2. **Phase 2** — create the session in ExamTools on approval; also in-person sessions (#575) through a
-   saved team location.
+2. **Phase 2** — create the session in ExamTools on approval (built, see "Creating the session" below);
+   also in-person sessions (#575) through a saved team location (not built).
 3. **Phase 3** — recurring sessions (was #518): a per-team rule such as "3rd Tuesday" generates dated
    sessions, one create per date, through Phase 2's create path. Not the same as Phase 1's optional
    "repeat this window for N weeks", which only copies availability rows. Open: where the rule
@@ -289,3 +289,33 @@ WX0MIK SMTP settings pointing at a local catcher and turn on Test Mode with an o
 Both the script and the normal dev server want port 5158, so only one runs at a time. A hosted Test environment is a
 separate decision: `appsettings.Test.json` is local-only by design (its comments say why), and a deployed box would
 need its own hostname added to `AllowedHosts` and `App:PublicBaseUrl`.
+
+## Creating the session (Phase 2)
+
+An approved slot gets its ExamTools session from `BookedSessionCreationService`, the first step of the team
+pipeline (team-wide only), so a session approved at 2:00 is created by the next ingestion pass and ingested in
+that same pass — minutes, not an hour.
+
+- **The new session is a copy of the team's newest session.** Its definition is read
+  (`GET /api/veUser/addEditSession/{sessionDef._id}`) and posted back as a create (`_id: null`) with the booking's
+  `start_date` and `duration` (seconds) and the team's two standard texts. Title, VEC, fee, seat limit, contact
+  address, lead call sign and location all come from the copied session, so none of them is a setting here to get
+  wrong. A team with no session yet has nothing to copy: the slot waits and a warning is logged.
+  **Consequence worth knowing:** if the newest session is an ARRL one, the new session is ARRL at ARRL's fee. When a
+  team switches VEC, create one session in ExamTools by hand; every booking after that follows it.
+- **Only the fields ExamTools' own form posts are sent** (a whitelist in the service). Everything else on a stored
+  definition — `created`, `owner`, `ownerDoc`, `teamDoc`, `instanceDoc`, `__v` — is server bookkeeping.
+- **The two standard texts** (Team Settings, "Session text"): ExamTools' *Publicly visible notes* is `notes` and
+  *Notes for applicant (email)* is `emailText`, both Markdown, the same on every session, so held once per team.
+  Set, they replace the copied session's text; unset, the copied text is kept. Never applied to a session that
+  already exists. The `description` field exists and is empty; it is unused.
+- **Retry-safe without an id.** ExamTools returns none for what it made. Each approved slot has
+  `ExamToolsSessionCreatedUtc`, the "needs a session" filter and the guard, saved right after each create. A crash
+  between "ExamTools accepted it" and "recorded" is healed by looking the start up in the team's session list
+  first and adopting what is there. Adoption is counted, so two bookings at one start (two leads) still get two
+  sessions. A refusal leaves the marker null and the next pass retries.
+- **Not done yet:** the lead's call sign is the copied session's, not the lead who runs the window (the decision of
+  2026-12-07 still stands for when that is wired: refuse, naming whose call sign to add); in-person sessions;
+  edit/delete when a booking is later cancelled; Phase 3 recurrence.
+- **Testing:** point a team at examtools.dev (Team Settings, ExamTools host) so creates land on the sandbox, never on
+  exam.tools or alpha, where the data is shared and real.

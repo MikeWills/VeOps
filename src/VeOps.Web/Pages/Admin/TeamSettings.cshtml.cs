@@ -128,6 +128,17 @@ public class TeamSettingsModel(AppDbContext dbContext, UserManager<User> userMan
         return RedirectToPage(new { teamId = auth.Value.Team.Id });
     }
 
+    public async Task<IActionResult> OnPostUpdateSessionTextAsync(string? publicNotes, string? applicantNotes)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateSessionTextAsync(
+            auth.Value.Team.Id, publicNotes, applicantNotes, auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "Session text updated.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
     public async Task<IActionResult> OnPostUpdateBookingAsync(
         int leadTimeMinutes, int slotIncrementMinutes, int maxDaysAhead, string? timeZoneId,
         int technicianMinutes, int generalMinutes, int extraMinutes)
@@ -334,6 +345,9 @@ public class TeamSettingsModel(AppDbContext dbContext, UserManager<User> userMan
             TeamActionResult.InvalidBookingSettings =>
                 "One of the booking settings was out of range. Lead time is 0 minutes to 7 days, the step is a multiple of "
                 + "5 up to 120 minutes, days ahead is 1 to 180, and each exam length is 5 to 240 minutes.",
+
+            TeamActionResult.InvalidSessionText =>
+                $"A session text can be at most {TeamSettingsService.MaxSessionTextLength:N0} characters.",
 
             TeamActionResult.NameRequired => "Enter a team name.",
             TeamActionResult.DuplicateName => "Another team already has that name.",
