@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -162,6 +162,58 @@ public class UserDeleteSqliteTests : IDisposable
 
         Assert.Equal(UserDeleteOutcome.HasHistory, result.Outcome);
         Assert.Contains("1 historical import requested", result.Blockers);
+    }
+
+    /// <summary>A booking decision records what a person did (#580), so it refuses like the rest.</summary>
+    [Fact]
+    public async Task AnAccountThatDecidedABookingRequestIsRefused_WithACountedReason()
+    {
+        var admin = await SeedUserAsync("admin@example.com");
+        var lead = await SeedUserAsync("lead@example.com");
+        var team = new Team { Name = "HRCC", ExamToolsTeamCode = "HRCC" };
+        Db.Teams.Add(team);
+        await Db.SaveChangesAsync();
+        Db.BookingRequests.Add(new BookingRequest
+        {
+            TeamId = team.Id, CandidateName = "Pat", Email = "pat@example.org", Levels = ExamLevels.Technician,
+            CreatedUtc = Now,
+            Slots = { new BookingRequestSlot { StartUtc = Now, EndUtc = Now.AddMinutes(30), Status = BookingSlotStatus.Approved } },
+            Status = BookingStatus.Approved, DecidedByUserId = lead.Id, DecidedUtc = Now
+        });
+        await Db.SaveChangesAsync();
+
+        var result = await CreateService().DeleteAsync(lead.Id, admin.Id, CancellationToken.None);
+
+        Assert.Equal(UserDeleteOutcome.HasHistory, result.Outcome);
+        Assert.Contains("1 booking request decided", result.Blockers);
+    }
+
+    /// <summary>
+    /// A lead's availability is their own configuration, like a team membership (#580): it is removed
+    /// with the account rather than refusing the delete, and other leads' windows are untouched.
+    /// </summary>
+    [Fact]
+    public async Task DeletingALead_RemovesTheirAvailabilityWindows_AndOnlyTheirs()
+    {
+        var admin = await SeedUserAsync("admin@example.com");
+        var lead1 = await SeedUserAsync("lead1@example.com");
+        var lead2 = await SeedUserAsync("lead2@example.com");
+        var team = new Team { Name = "HRCC", ExamToolsTeamCode = "HRCC" };
+        Db.Teams.Add(team);
+        await Db.SaveChangesAsync();
+        var date = new DateOnly(2026, 12, 15);
+        Db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, LeadUserId = lead1.Id, Date = date, StartTime = new TimeOnly(11, 0), EndTime = new TimeOnly(13, 0) });
+        Db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = team.Id, LeadUserId = lead2.Id, Date = date, StartTime = new TimeOnly(16, 0), EndTime = new TimeOnly(18, 0) });
+        await Db.SaveChangesAsync();
+
+        var result = await CreateService().DeleteAsync(lead1.Id, admin.Id, CancellationToken.None);
+
+        Assert.Equal(UserDeleteOutcome.Deleted, result.Outcome);
+        await using var verify = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+        var remaining = await verify.AvailabilityWindows.ToListAsync();
+        Assert.Single(remaining);
+        Assert.Equal(lead2.Id, remaining[0].LeadUserId);
     }
 
     /// <summary>Reported all at once — clearing one only to be told about the next teaches nothing.</summary>

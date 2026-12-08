@@ -141,6 +141,10 @@ public class TeamDeletionService(
         await RemoveAsync(dbContext.JobRunHistories.Where(j => j.TeamId == teamId), cancellationToken);
         await RemoveAsync(dbContext.ReconciliationFindings.Where(f => f.TeamId == teamId), cancellationToken);
         await RemoveAsync(dbContext.SkippedSessions.Where(s => s.TeamId == teamId), cancellationToken);
+        await RemoveAsync(dbContext.BookingRequests.Where(r => r.TeamId == teamId), cancellationToken);
+        await RemoveAsync(dbContext.AvailabilityWindows.Where(w => w.TeamId == teamId), cancellationToken);
+        await RemoveAsync(dbContext.TeamBookingDurations.Where(d => d.TeamId == teamId), cancellationToken);
+        await RemoveAsync(dbContext.TeamBookingSettings.Where(s => s.TeamId == teamId), cancellationToken);
         await RemoveAsync(dbContext.UserTeams.Where(u => u.TeamId == teamId), cancellationToken);
 
         // The VEs whose only home this was. Their own children (call-sign history, tokens, email

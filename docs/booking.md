@@ -37,7 +37,8 @@ picker offers only starts where the whole summed block fits inside one open wind
 - Double-booking is an overlap check (`newStart < existingEnd AND newEnd > existingStart`) in a
   transaction at approval. A unique index on (team, start) is **not** enough with variable lengths.
   Test it on real SQLite, not InMemory.
-- One candidate at a time per window to start.
+- One candidate at a time **per lead**, to start. Windows belong to a lead (below), so two leads whose
+  windows overlap in time can each take a candidate at once; the overlap check is per lead, not per team.
 - Pending requests past their start time expire via a scan-based job.
 - The public page is anonymous, rate-limited and antiforgery-protected (same shape as the youth-rate
   page).
@@ -65,3 +66,63 @@ that change how this is built:
    sessions, one create per date, through Phase 2's create path. Not the same as Phase 1's optional
    "repeat this window for N weeks", which only copies availability rows. Open: where the rule
    lives, how far ahead to create, what happens to generated sessions when the rule changes.
+
+## Data model and its migration (PR 1)
+
+Five tables (four a team's own, plus `BookingRequestSlots` under a request), all cascading with their owner (and named in `TeamDeletionService`, which
+`TeamDeletionCoverageTests` enforces): `TeamBookingSettings` (one row per team, keyed by `TeamId`),
+`TeamBookingDurations` (unique on team + level), `AvailabilityWindows` (not unique — several per
+date), `BookingRequests` (candidate, levels, status) with up to three `BookingRequestSlots` (start/end frozen per offered time; **at most one Approved slot per request, enforced by a filtered unique index**; not unique on start, because lengths vary). `ExamLevels` is a flags
+enum, deliberately not `LicenseClass`, which is a candidate's *result*.
+
+- **Availability is wall-clock in the team's zone.** `AvailabilityWindow` stores a local date and
+  times; `TeamBookingSettings.TimeZoneId` (default `America/New_York`) says which zone. A booking
+  converts to UTC when it is frozen onto a request. Not in the original agreed design, which said
+  only "date, start time, end time" — a window needs a zone to mean anything.
+- **Defaults** (`BookingDefaults`): lead time 60 min, increment 30 min, 30 days ahead, lengths
+  30 / 30 / 45. The 60 / 30 / 30 are placeholders to be edited per team on the settings screen.
+
+**Migration `BookingDataModel` — rollback path.** Purely additive: it creates the five tables and
+their indexes and touches nothing that exists. Code rollback needs nothing; the new tables are simply
+unused. To undo the schema as well, restore the pre-deploy snapshot (key ring first, then database), or
+on a database nobody has booked against, `dotnet ef migrations remove` before it ships /
+`DROP TABLE` the five tables. Nothing writes to them until PR 3 (the public page).
+
+**Retention (decided 2026-12-07).** Booking data is kept exactly as long as candidate PII: the
+deployment-wide `SystemSettings.PiiRetentionWindowDays`, and like `PiiPurgeService` it does nothing
+while that is unset. Past rows are **deleted**, not blanked, once they are at least that many whole
+days old: a `BookingRequest` by the end of its slot (`EndUtc`), whatever its status, and an
+`AvailabilityWindow` by its `Date` (no PII, but nothing past is kept longer than the PII is). An
+approved request has already produced a session and candidate, which carry their own retention, so
+the request row is not needed after. **Not built yet — it goes in `PiiPurgeService` and must land
+before PR 3 (the public page) ships**, since PR 3 is the first thing that writes PII here.
+
+## Who edits what (decided 2026-12-07)
+
+- **Every window belongs to a lead** (`AvailabilityWindow.LeadUserId`): "Lead 1 tests 11–1, Lead 2
+  tests 4–6 the same day." **Anyone who can work the team may add or edit any lead's windows**, to
+  keep it simple (the audit log records who changed what); the lead is whose session it is, not who
+  may edit it.
+- **A candidate sees one time, not a lead (decided 2026-12-07).** Where two leads' windows cover the
+  same time the picker shows a single slot, and the leads sort out between themselves who runs it
+  ("one will take over and the other will help out"). So the booking request carries **no lead at
+  submit**; a time is full when approved bookings covering it equal the number of leads whose windows
+  cover it, and the lead is recorded at approval. (My reading of the decision — the per-lead overlap
+  check above becomes this count.)
+- **`teamLeadCallsign` in Phase 2 is the Session Manager the lead operates under (decided
+  2026-12-07)**, not the lead's own call sign: for a SessionManager or TeamAdmin window owner it is
+  their own `User.CallSign`; for a TeamLead it is their manager's (`User.ManagedByUser.CallSign`).
+  `User.CallSign` is optional (a Session Manager need not be licensed for the app to work), so it can
+  be missing; Phase 2 must refuse to create a session without one and say whose call sign to add.
+  The availability page should warn when a window's resolved call sign is missing, rather than
+  discover it at approval.
+  Deleting a lead's account removes their windows (their own availability, like a team membership);
+  deleting someone who *decided* a booking request is refused, like every other history reference.
+
+- **The availability schedule is open to every role that can work a team's sessions** (SystemAdmin,
+  TeamAdmin, TeamLead, SessionManager), scoped to the teams they may manage. It is therefore **its own
+  page, not a Team Settings section**, because Team Settings is admin-only and anyone who runs
+  sessions should be able to say when they are free.
+- Booking settings (lead time, increment, max days, time zone) and the per-level durations are team
+  policy rather than a schedule, so they stay on Team Settings for admins. Not stated by Mike; easy
+  to open up if wanted.
