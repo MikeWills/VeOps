@@ -938,7 +938,54 @@ public class SessionIngestionServiceTests
     }
 
     [Fact]
-    public async Task VecChangedInExamTools_AfterAPaymentLinkExists_IsFlaggedOnceAndTheFeeStays()
+    public async Task VecChangedInExamTools_AfterSomeoneHasPaid_IsFlaggedOnceAndTheFeeStays()
+    {
+        await using var dbContext = CreateContext();
+        await SeedVecAndFeeConfigAsync(dbContext);
+        var team = await SeedTeamAsync(dbContext);
+        var client = new FakeExamToolsClient();
+        client.SessionsFor(team.Id).Add(PendingSession(applicantCount: 1));
+        client.ApplicantsFor(team.Id)["session-1"] = [Applicant()];
+        await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        dbContext.Payments.Add(new Payment
+        {
+            CandidateId = dbContext.Candidates.Single().Id,
+            Amount = 15m,
+            Status = PaymentStatus.Paid,
+            Reason = PaymentReason.InitialExam,
+            PaymentLinkUrl = "https://squareup.com/pay/abc",
+            PaidDateUtc = Now,
+            CreatedUtc = Now
+        });
+        await dbContext.SaveChangesAsync();
+        await SeedSecondVecAsync(dbContext);
+        var originalVecId = dbContext.Sessions.Single().VecId;
+        var originalFeeId = dbContext.Sessions.Single().FeeConfigurationId;
+
+        var changed = PendingSession(applicantCount: 1);
+        changed.Vec = "cavec";
+        client.SessionsFor(team.Id)[0] = changed;
+        var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        // $15 was already collected. Re-pointing the session would make its fee summary and the VEC's
+        // share disagree with the money actually taken, so it waits for a person.
+        Assert.Equal(0, result.SessionsVecChanged);
+        Assert.Equal(1, result.SessionsVecChangeBlocked);
+        var session = dbContext.Sessions.Single();
+        Assert.Equal(originalVecId, session.VecId);
+        Assert.Equal(originalFeeId, session.FeeConfigurationId);
+        var audit = Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChangeBlocked");
+        Assert.Null(audit.UserId);
+        Assert.Equal(team.Id, audit.TeamId);
+
+        // Same mismatch next poll: counted, not re-audited.
+        var repoll = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        Assert.Equal(1, repoll.SessionsVecChangeBlocked);
+        Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChangeBlocked");
+    }
+
+    [Fact]
+    public async Task VecChangedInExamTools_WhileTheOnlyPaymentIsStillUnpaid_MovesTheSessionAndLeavesThePaymentForARepricing()
     {
         await using var dbContext = CreateContext();
         await SeedVecAndFeeConfigAsync(dbContext);
@@ -957,30 +1004,23 @@ public class SessionIngestionServiceTests
             CreatedUtc = Now
         });
         await dbContext.SaveChangesAsync();
-        await SeedSecondVecAsync(dbContext);
-        var originalVecId = dbContext.Sessions.Single().VecId;
-        var originalFeeId = dbContext.Sessions.Single().FeeConfigurationId;
+        var (cavec, cavecFee) = await SeedSecondVecAsync(dbContext);
 
         var changed = PendingSession(applicantCount: 1);
         changed.Vec = "cavec";
         client.SessionsFor(team.Id)[0] = changed;
         var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
 
-        // Someone already holds a link for $15. Re-pointing the session would make what the app says
-        // is owed disagree with what Square will accept, so it waits for a person.
-        Assert.Equal(0, result.SessionsVecChanged);
-        Assert.Equal(1, result.SessionsVecChangeBlocked);
+        // Nobody has paid, so the session itself can follow ExamTools. The registrant's existing link
+        // is still $15 -- changing a live link is a person's action (Reprice on the candidate page),
+        // never something a background poll does to someone mid-checkout.
+        Assert.Equal(1, result.SessionsVecChanged);
         var session = dbContext.Sessions.Single();
-        Assert.Equal(originalVecId, session.VecId);
-        Assert.Equal(originalFeeId, session.FeeConfigurationId);
-        var audit = Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChangeBlocked");
-        Assert.Null(audit.UserId);
-        Assert.Equal(team.Id, audit.TeamId);
-
-        // Same mismatch next poll: counted, not re-audited.
-        var repoll = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
-        Assert.Equal(1, repoll.SessionsVecChangeBlocked);
-        Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChangeBlocked");
+        Assert.Equal(cavec.Id, session.VecId);
+        Assert.Equal(cavecFee.Id, session.FeeConfigurationId);
+        var payment = dbContext.Payments.Single();
+        Assert.Equal(15m, payment.Amount);
+        Assert.Equal("https://squareup.com/pay/abc", payment.PaymentLinkUrl);
     }
 
     [Fact]

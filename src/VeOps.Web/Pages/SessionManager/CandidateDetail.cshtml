@@ -230,6 +230,10 @@
                             }
                         </div>
                     }
+                    @if (payment.CanReprice)
+                    {
+                        <span class="mismatch-tag" title="This payment still carries the amount from before the session's fee changed.">Session fee is now @payment.RepriceTargetLine</span>
+                    }
                     @if (payment.RefundBlockedReason is not null)
                     {
                         <span class="mono" style="font-size:.85em;color:var(--ink-soft)">@payment.RefundBlockedReason</span>
@@ -255,6 +259,13 @@
                                 <input type="hidden" name="paymentId" value="@payment.Id" />
                                 <button type="submit" class="item" disabled="@(!payment.CanMarkPaid)">Mark paid manually</button>
                             </form>
+                            @if (payment.CanReprice)
+                            {
+                                <form method="post" asp-page-handler="RepricePayment">
+                                    <input type="hidden" name="paymentId" value="@payment.Id" />
+                                    <button type="submit" class="item" title="The session's fee is now @payment.RepriceTargetLine. Replaces this payment's link; the candidate then needs the new one (Resend confirmation).">Reprice to @payment.RepriceTargetLine</button>
+                                </form>
+                            }
                             <button type="button" class="item" data-open-modal="issueRefundModal-@payment.Id" disabled="@(!payment.CanRefund)">Refund…</button>
                         </div>
                     }

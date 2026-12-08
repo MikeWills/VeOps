@@ -680,12 +680,15 @@ public class SessionIngestionService(
     /// session's VEC and fee schedule are otherwise fixed when it is first created — so without this
     /// every candidate would keep being charged the old VEC's fee.
     ///
-    /// <para><b>Moves only while nothing has been charged.</b> Any <c>Payment</c> row for the session
-    /// means a candidate may hold a link for the old amount, and re-pointing the session then makes
-    /// what this app says is owed disagree with what Square will accept. Those are left alone and
-    /// audited once for a person to deal with; the same goes for a VEC this app has no row or fee
-    /// schedule for. Nothing here is ever half-applied: the VEC and the fee move together or not at
-    /// all, because a CAVEC session on ARRL's fee is the exact outcome this exists to prevent.</para>
+    /// <para><b>Moves only while nothing has been collected.</b> A <c>Paid</c> payment means money was
+    /// taken under the old fee, and re-pointing the session then makes its fee summary and the VEC's
+    /// share disagree with it. Those are left alone and audited once for a person to deal with; the
+    /// same goes for a VEC this app has no row or fee schedule for. An <i>unpaid</i> payment does not
+    /// block: the session moves and the candidate's existing link keeps its old amount until a person
+    /// uses Reprice on the candidate page (<see cref="Payments.PaymentGenerationService.RepriceUnpaidPaymentAsync"/>) —
+    /// a poll never edits a link somebody might be mid-checkout on. Nothing here is ever
+    /// half-applied: the VEC and the fee move together or not at all, because a CAVEC session on
+    /// ARRL's fee is the exact outcome this exists to prevent.</para>
     ///
     /// <para>A session that has already run (completed, closed, cancelled) is history, and what was
     /// charged then was the VEC's fee then. Scan-based like everything else here: a blocked change is
@@ -726,9 +729,10 @@ public class SessionIngestionService(
             {
                 blockedBecause = $"{target.Name} has no fee configuration in effect (Admin → Fee Configurations)";
             }
-            else if (await dbContext.Payments.AnyAsync(p => p.Candidate.SessionId == local.Id, cancellationToken))
+            else if (await dbContext.Payments.AnyAsync(
+                         p => p.Candidate.SessionId == local.Id && p.Status == PaymentStatus.Paid, cancellationToken))
             {
-                blockedBecause = "a payment link already exists for this session, so its fee is not changed automatically";
+                blockedBecause = "a candidate has already paid under the old fee, so the session is not moved automatically";
             }
         }
 

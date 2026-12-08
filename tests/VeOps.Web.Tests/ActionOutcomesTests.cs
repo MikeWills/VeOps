@@ -72,6 +72,25 @@ public class ActionOutcomesTests
         Assert.Contains("2 candidate(s) declared a felony disclosure", waiting.Message);
     }
 
+    /// <summary>
+    /// The one outcome that is half a success: the old link is gone and the amount changed, but there
+    /// is no new link yet. It must not read as plain success, because the candidate cannot pay until
+    /// the next poll and the confirmation email they hold now points at a deleted link.
+    /// </summary>
+    [Fact]
+    public void RepricePayment_LinkPending_AdmitsTheCandidateHasNoWorkingLink()
+    {
+        var done = ActionOutcomes.RepricePayment(RepriceOutcome.Success, 5m);
+        var pending = ActionOutcomes.RepricePayment(RepriceOutcome.LinkPending, 5m);
+
+        Assert.True(done.Success);
+        Assert.False(pending.Success);
+        Assert.Contains("$5.00", done.Message);
+        Assert.Contains("Resend confirmation", done.Message);
+        Assert.Contains("$5.00", pending.Message);
+        Assert.Contains("no working link", pending.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     // ---- The general property ---------------------------------------------------------------
 
     /// <summary>
@@ -130,6 +149,7 @@ public class ActionOutcomesTests
         object[] candidate = [.. Enum.GetValues<CandidateActionResult>().Cast<object>()];
         object[] email = [.. Enum.GetValues<CandidateEmailSendResult>().Cast<object>()];
         object[] vec = [.. Enum.GetValues<VecSubmissionMarkResult>().Cast<object>()];
+        object[] reprice = [.. Enum.GetValues<RepriceOutcome>().Cast<object>()];
         object[] completion = [.. Enum.GetValues<SessionActionResult>()
             .Select(r => (object)new SessionCompletionResult(r, 0))];
         object[] deletion = [.. Enum.GetValues<SessionActionResult>()
@@ -155,6 +175,7 @@ public class ActionOutcomesTests
             { "MarkPaid", o => ActionOutcomes.MarkPaid((CandidateActionResult)o), candidate },
             { "IssueRefund", o => ActionOutcomes.IssueRefund((RefundOutcome)o, 15m), refunds },
             { "CreateRetestPayment", o => ActionOutcomes.CreateRetestPayment((CandidateActionResult)o), candidate },
+            { "RepricePayment", o => ActionOutcomes.RepricePayment((RepriceOutcome)o, 5m), reprice },
             { "ResendConfirmation", o => ActionOutcomes.ResendConfirmation((CandidateEmailSendResult)o), email },
             { "SendFelonyInstructions", o => ActionOutcomes.SendFelonyInstructions((CandidateEmailSendResult)o), email },
             { "SendYouthProgram", o => ActionOutcomes.SendYouthProgram((CandidateEmailSendResult)o), email }
