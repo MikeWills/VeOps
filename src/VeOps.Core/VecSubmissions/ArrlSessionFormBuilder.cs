@@ -58,7 +58,7 @@ public static class ArrlSessionFormBuilder
         var f = new StringBuilder();
         f.AppendLine("AMERICAN RADIO RELAY LEAGUE / VEC");
         f.AppendLine("EXAM SESSION REGISTRATION/REQUEST FOR TEST MATERIALS");
-        f.AppendLine("(Mail, fax 860-594-0339, or email vetests@arrl.org to the ARRL VEC.)");
+        f.AppendLine("(Mail, fax 860-594-0339, or email the completed form to the ARRL VEC.)");
         f.AppendLine();
         // "1. TEST DATE: 12/15/2026" — date has no month-leading-zero ambiguity for ARRL; kept as MM/dd/yyyy.
         f.AppendLine($"1. TEST DATE: {Date(first)}    TIME (local): {Time(first)}");

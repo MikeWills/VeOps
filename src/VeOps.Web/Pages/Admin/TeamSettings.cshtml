@@ -1,4 +1,5 @@
 @page
+@using VeOps.Core.Admin
 @using VeOps.Core.Entities
 @model VeOps.Web.Pages.Admin.TeamSettingsModel
 @{
@@ -238,6 +239,58 @@ else
             <p class="session-sub">An Unpaid payment's Square link is deleted once it's been outstanding this many days — Square links never auto-expire otherwise.</p>
             <button type="submit" class="btn-primary btn-sm" style="margin-top:8px;">Save</button>
         </form>
+
+        <div class="section-head" style="margin-top:28px;"><h2>Session text</h2></div>
+        <form method="post" asp-page-handler="UpdateSessionText">
+            <input type="hidden" name="TeamId" value="@Model.TeamId" />
+            <p class="session-sub">The same text goes on every session this app creates in ExamTools. Write it in Markdown, exactly as you would in ExamTools. A session that already exists is never changed.</p>
+            <div class="field">
+                <label for="publicNotes">Publicly visible notes</label>
+                <textarea id="publicNotes" name="publicNotes" rows="10" maxlength="@TeamSettingsService.MaxSessionTextLength" style="width:100%; font-family:var(--mono, monospace);">@Model.Team.SessionPublicNotes</textarea>
+            </div>
+            <div class="field">
+                <label for="applicantNotes">Notes for applicant (email)</label>
+                <textarea id="applicantNotes" name="applicantNotes" rows="10" maxlength="@TeamSettingsService.MaxSessionTextLength" style="width:100%; font-family:var(--mono, monospace);">@Model.Team.SessionApplicantNotes</textarea>
+            </div>
+            <button type="submit" class="btn-primary btn-sm" style="margin-top:8px;">Save</button>
+        </form>
+
+        @if (Model.BookingSettings is { } booking)
+        {
+            <div class="section-head" style="margin-top:28px;"><h2>Candidate booking</h2></div>
+            <form method="post" asp-page-handler="UpdateBooking">
+                <input type="hidden" name="TeamId" value="@Model.TeamId" />
+                <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                    <div class="field" style="max-width:150px;"><label for="leadTimeMinutes">Closes before start (minutes)</label><input id="leadTimeMinutes" name="leadTimeMinutes" type="number" min="0" max="@BookingSettingsInput.MaxLeadTimeMinutes" value="@booking.LeadTimeMinutes" required /></div>
+                    <div class="field" style="max-width:150px;"><label for="slotIncrementMinutes">Start times every (minutes)</label><input id="slotIncrementMinutes" name="slotIncrementMinutes" type="number" min="5" max="@BookingSettingsInput.MaxIncrementMinutes" step="5" value="@booking.SlotIncrementMinutes" required /></div>
+                    <div class="field" style="max-width:150px;"><label for="maxDaysAhead">Book up to (days ahead)</label><input id="maxDaysAhead" name="maxDaysAhead" type="number" min="1" max="@BookingSettingsInput.MaxDaysAheadLimit" value="@booking.MaxDaysAhead" required /></div>
+                    <div class="field" style="max-width:220px;">
+                        <label for="timeZoneId">Availability time zone</label>
+                        <select id="timeZoneId" name="timeZoneId">
+                            @foreach (var zone in TeamSettingsModel.BookingTimeZones.Concat(TeamSettingsModel.BookingTimeZones.Contains(booking.TimeZoneId) ? [] : [booking.TimeZoneId]))
+                            {
+                                <option value="@zone" selected="@(zone == booking.TimeZoneId)">@zone</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:8px;">
+                    <div class="field" style="max-width:130px;"><label for="technicianMinutes">Technician (min)</label><input id="technicianMinutes" name="technicianMinutes" type="number" min="@BookingSettingsInput.MinLevelMinutes" max="@BookingSettingsInput.MaxLevelMinutes" value="@booking.TechnicianMinutes" required /></div>
+                    <div class="field" style="max-width:130px;"><label for="generalMinutes">General (min)</label><input id="generalMinutes" name="generalMinutes" type="number" min="@BookingSettingsInput.MinLevelMinutes" max="@BookingSettingsInput.MaxLevelMinutes" value="@booking.GeneralMinutes" required /></div>
+                    <div class="field" style="max-width:130px;"><label for="extraMinutes">Extra (min)</label><input id="extraMinutes" name="extraMinutes" type="number" min="@BookingSettingsInput.MinLevelMinutes" max="@BookingSettingsInput.MaxLevelMinutes" value="@booking.ExtraMinutes" required /></div>
+                </div>
+                <p class="session-sub">A candidate who takes several exams books the total of their lengths. Availability is added on the <a asp-page="/SessionManager/Availability" asp-route-teamId="@Model.TeamId">Availability</a> page.</p>
+                @if (!string.IsNullOrWhiteSpace(Model.Team.ExamToolsTeamCode))
+                {
+                    <p class="session-sub">Public booking page: <a asp-page="/Public/Book" asp-route-teamCode="@Model.Team.ExamToolsTeamCode">/Book/@Model.Team.ExamToolsTeamCode</a>. It offers times only while the team has upcoming availability.</p>
+                }
+                else
+                {
+                    <p class="session-sub">The public booking page needs this team's ExamTools team code (set above) — it is the page's address.</p>
+                }
+                <button type="submit" class="btn-primary btn-sm" style="margin-top:8px;">Save</button>
+            </form>
+        }
 
         <div class="section-head" style="margin-top:28px;"><h2>ARRL session listing</h2></div>
         <form method="post" asp-page-handler="UpdateArrlListing">

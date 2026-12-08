@@ -1318,7 +1318,9 @@ namespace VeOps.Core.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("ArrlListingWalkInsAccepted")
-                        .HasColumnType("INTEGER");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("ArrlListingZip")
                         .HasColumnType("TEXT");
