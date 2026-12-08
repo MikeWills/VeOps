@@ -857,6 +857,214 @@ public class SessionIngestionServiceTests
         Assert.Single(dbContext.AuditLogs);
     }
 
+    // ---- VEC change on a session we already hold -------------------------------------------------
+    // The VEC and fee schedule are snapshotted when a session is created. A team switching VECs
+    // (ARRL -> CAVEC, January 2027) edits the VEC in ExamTools on sessions that already exist here,
+    // and the app has to follow, or every candidate is charged the old VEC's fee.
+
+    private static async Task<(Vec Vec, FeeConfiguration Fee)> SeedSecondVecAsync(
+        AppDbContext dbContext, string name = "CAVEC", decimal examFee = 20m, bool withFee = true)
+    {
+        var vec = new Vec { Name = name };
+        dbContext.Vecs.Add(vec);
+        FeeConfiguration? fee = null;
+        if (withFee)
+        {
+            var user = dbContext.Users.First();
+            fee = new FeeConfiguration
+            {
+                Vec = vec,
+                EffectiveDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                FeeCollectionEnabled = true,
+                ExamFeeAmount = examFee,
+                RetainedAmount = 5m,
+                CreatedByUser = user,
+                CreatedUtc = Now
+            };
+            dbContext.FeeConfigurations.Add(fee);
+        }
+        await dbContext.SaveChangesAsync();
+        return (vec, fee!);
+    }
+
+    [Fact]
+    public async Task VecChangedInExamTools_BeforeAnyPaymentExists_MovesTheSessionToTheNewVecAndItsFee()
+    {
+        await using var dbContext = CreateContext();
+        await SeedVecAndFeeConfigAsync(dbContext);
+        var team = await SeedTeamAsync(dbContext);
+        var client = new FakeExamToolsClient();
+        client.SessionsFor(team.Id).Add(PendingSession(applicantCount: 1));
+        client.ApplicantsFor(team.Id)["session-1"] = [Applicant()]; // registered, but no payment link yet
+        await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        var (cavec, cavecFee) = await SeedSecondVecAsync(dbContext);
+
+        var changed = PendingSession(applicantCount: 1);
+        changed.Vec = "cavec";
+        client.SessionsFor(team.Id)[0] = changed;
+        var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(1, result.SessionsVecChanged);
+        var session = dbContext.Sessions.Include(s => s.FeeConfiguration).Single();
+        Assert.Equal(cavec.Id, session.VecId);
+        Assert.Equal(cavecFee.Id, session.FeeConfigurationId);
+        Assert.Equal(20m, session.FeeConfiguration.ExamFeeAmount);
+        var audit = Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChanged");
+        Assert.Null(audit.UserId);
+        Assert.Equal(team.Id, audit.TeamId);
+        Assert.Equal(session.Id, audit.EntityId);
+    }
+
+    [Fact]
+    public async Task VecUnchanged_LeavesTheSessionAlone()
+    {
+        await using var dbContext = CreateContext();
+        await SeedVecAndFeeConfigAsync(dbContext);
+        var team = await SeedTeamAsync(dbContext);
+        var client = new FakeExamToolsClient();
+        client.SessionsFor(team.Id).Add(PendingSession());
+        await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        var before = dbContext.Sessions.Single();
+        var (vecId, feeId) = (before.VecId, before.FeeConfigurationId);
+
+        var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(0, result.SessionsVecChanged);
+        Assert.Equal(0, result.SessionsVecChangeBlocked);
+        var session = dbContext.Sessions.Single();
+        Assert.Equal(vecId, session.VecId);
+        Assert.Equal(feeId, session.FeeConfigurationId);
+        Assert.Empty(dbContext.AuditLogs);
+    }
+
+    [Fact]
+    public async Task VecChangedInExamTools_AfterAPaymentLinkExists_IsFlaggedOnceAndTheFeeStays()
+    {
+        await using var dbContext = CreateContext();
+        await SeedVecAndFeeConfigAsync(dbContext);
+        var team = await SeedTeamAsync(dbContext);
+        var client = new FakeExamToolsClient();
+        client.SessionsFor(team.Id).Add(PendingSession(applicantCount: 1));
+        client.ApplicantsFor(team.Id)["session-1"] = [Applicant()];
+        await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        dbContext.Payments.Add(new Payment
+        {
+            CandidateId = dbContext.Candidates.Single().Id,
+            Amount = 15m,
+            Status = PaymentStatus.Unpaid,
+            Reason = PaymentReason.InitialExam,
+            PaymentLinkUrl = "https://squareup.com/pay/abc",
+            CreatedUtc = Now
+        });
+        await dbContext.SaveChangesAsync();
+        await SeedSecondVecAsync(dbContext);
+        var originalVecId = dbContext.Sessions.Single().VecId;
+        var originalFeeId = dbContext.Sessions.Single().FeeConfigurationId;
+
+        var changed = PendingSession(applicantCount: 1);
+        changed.Vec = "cavec";
+        client.SessionsFor(team.Id)[0] = changed;
+        var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        // Someone already holds a link for $15. Re-pointing the session would make what the app says
+        // is owed disagree with what Square will accept, so it waits for a person.
+        Assert.Equal(0, result.SessionsVecChanged);
+        Assert.Equal(1, result.SessionsVecChangeBlocked);
+        var session = dbContext.Sessions.Single();
+        Assert.Equal(originalVecId, session.VecId);
+        Assert.Equal(originalFeeId, session.FeeConfigurationId);
+        var audit = Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChangeBlocked");
+        Assert.Null(audit.UserId);
+        Assert.Equal(team.Id, audit.TeamId);
+
+        // Same mismatch next poll: counted, not re-audited.
+        var repoll = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        Assert.Equal(1, repoll.SessionsVecChangeBlocked);
+        Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChangeBlocked");
+    }
+
+    [Fact]
+    public async Task VecChangedInExamTools_ToAVecWeHaveNoRowFor_WaitsAndMovesOnceItIsAdded()
+    {
+        await using var dbContext = CreateContext();
+        await SeedVecAndFeeConfigAsync(dbContext);
+        var team = await SeedTeamAsync(dbContext);
+        var client = new FakeExamToolsClient();
+        client.SessionsFor(team.Id).Add(PendingSession());
+        await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        var originalVecId = dbContext.Sessions.Single().VecId;
+
+        var changed = PendingSession();
+        changed.Vec = "cavec";
+        client.SessionsFor(team.Id)[0] = changed;
+        var first = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(0, first.SessionsVecChanged);
+        Assert.Equal(1, first.SessionsVecChangeBlocked);
+        Assert.Equal(originalVecId, dbContext.Sessions.Single().VecId);
+        Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionVecChangeBlocked");
+
+        // Someone adds CAVEC and its fee; the very next poll follows through, no re-sync step needed.
+        var (cavec, cavecFee) = await SeedSecondVecAsync(dbContext);
+        var second = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(1, second.SessionsVecChanged);
+        Assert.Equal(cavec.Id, dbContext.Sessions.Single().VecId);
+        Assert.Equal(cavecFee.Id, dbContext.Sessions.Single().FeeConfigurationId);
+    }
+
+    [Fact]
+    public async Task VecChangedInExamTools_ToAVecWithNoFeeSchedule_KeepsTheOldFee()
+    {
+        await using var dbContext = CreateContext();
+        await SeedVecAndFeeConfigAsync(dbContext);
+        var team = await SeedTeamAsync(dbContext);
+        var client = new FakeExamToolsClient();
+        client.SessionsFor(team.Id).Add(PendingSession());
+        await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        await SeedSecondVecAsync(dbContext, withFee: false);
+        var original = dbContext.Sessions.Single();
+        var (vecId, feeId) = (original.VecId, original.FeeConfigurationId);
+
+        var changed = PendingSession();
+        changed.Vec = "cavec";
+        client.SessionsFor(team.Id)[0] = changed;
+        var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        // Moving the VEC without a fee would leave the session on ARRL's fee under CAVEC's name,
+        // which is the exact wrong-amount outcome this exists to prevent.
+        Assert.Equal(0, result.SessionsVecChanged);
+        Assert.Equal(1, result.SessionsVecChangeBlocked);
+        var session = dbContext.Sessions.Single();
+        Assert.Equal(vecId, session.VecId);
+        Assert.Equal(feeId, session.FeeConfigurationId);
+    }
+
+    [Fact]
+    public async Task VecChangedInExamTools_OnASessionThatAlreadyRan_IsIgnored()
+    {
+        await using var dbContext = CreateContext();
+        await SeedVecAndFeeConfigAsync(dbContext);
+        var team = await SeedTeamAsync(dbContext);
+        var client = new FakeExamToolsClient();
+        client.SessionsFor(team.Id).Add(PendingSession());
+        await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+        await SeedSecondVecAsync(dbContext);
+        dbContext.Sessions.Single().TestingCompletedUtc = Now.AddDays(-1);
+        await dbContext.SaveChangesAsync();
+        var originalVecId = dbContext.Sessions.Single().VecId;
+
+        var changed = PendingSession();
+        changed.Vec = "cavec";
+        client.SessionsFor(team.Id)[0] = changed;
+        var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        // History is history: what was charged then was the VEC's fee then.
+        Assert.Equal(0, result.SessionsVecChanged);
+        Assert.Equal(0, result.SessionsVecChangeBlocked);
+        Assert.Equal(originalVecId, dbContext.Sessions.Single().VecId);
+    }
+
     [Fact]
     public async Task SessionMissingFromFeed_IsMarkedCancelled()
     {
