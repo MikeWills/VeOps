@@ -254,3 +254,38 @@ right after their own send; a failed send leaves its marker null and is retried 
 
 **Migration `BookingEmailMarkers`** adds three nullable columns to `BookingRequests` and nothing else. Rollback is the
 pre-deploy snapshot (key ring first, then database); code rollback alone leaves harmless unused columns.
+
+## The settings screen (PR 5)
+
+**Team Settings → Candidate booking** (TeamAdmin and up, same authorization as the rest of that page): lead time
+(0 minutes to 7 days), start times every 5–120 minutes in multiples of 5, days ahead (1–180), the availability time
+zone, and each level's length (5–240 minutes). Validated in `TeamSettingsService.UpdateBookingSettingsAsync`, not on
+the page, because these values drive an anonymous public page: a zero step would loop, an unknown zone would throw on
+every load, an enormous lead time would silently close booking. It also shows the team's public address,
+`/Book/<ExamTools team code>`.
+
+- A team that never saves anything reads back the defaults; no row is needed and none is created by viewing.
+- A level's length is stored only when it differs from the default, and the row is removed when set back, so a team
+  that never customised a length keeps following the defaults.
+- **Booking is open when the team has upcoming availability windows**, not when a settings row exists — saving
+  settings does not open or close booking.
+- The candidate emails always render times as Eastern/Pacific (`SessionTimeFormatter`), whatever zone the team's
+  windows use; the zone setting affects only how availability windows and the public page's times are read and shown.
+
+## Trying it locally on a throwaway database
+
+`pwsh scripts/Start-TestSite.ps1` runs the Web app (`http://localhost:5158`) and the Worker on a separate SQLite
+file and key ring — `vesessionmanager.test.db` and `.dataprotection-keys.test/`, the same paths
+`appsettings.Test.json` names, both git-ignored — and never opens the normal dev database, which holds real team
+data. `-Reset` deletes just those two and reseeds; `-WebOnly` skips the Worker (which is what sends booking emails
+and expires old requests).
+
+It runs in the Development environment because only that one seeds: a fresh database gets the fake team **WX0MIK**
+(team code `WX0MIK`, so the public page is `/Book/WX0MIK`) and the four `*@example.com` role accounts. No team has any
+integration credentials, so nothing external is called and no email leaves the machine. To see the emails, give
+WX0MIK SMTP settings pointing at a local catcher and turn on Test Mode with an override address
+(`docs/test-mode.md`) — otherwise they skip quietly and are retried once SMTP exists, for requests under 7 days old.
+
+Both the script and the normal dev server want port 5158, so only one runs at a time. A hosted Test environment is a
+separate decision: `appsettings.Test.json` is local-only by design (its comments say why), and a deployed box would
+need its own hostname added to `AllowedHosts` and `App:PublicBaseUrl`.

@@ -1,6 +1,7 @@
-﻿using VeOps.Core.Discord;
+using VeOps.Core.Discord;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using VeOps.Core.Booking;
 using VeOps.Core.Data;
 using VeOps.Core.Email;
 using VeOps.Core.Entities;
@@ -120,6 +121,99 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
                 ? "VEs may subscribe to session email for this team."
                 : "VEs may no longer subscribe to session email for this team; existing subscriptions kept.",
             timeProvider.GetUtcNow().UtcDateTime);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TeamActionResult.Success;
+    }
+
+    /// <summary>
+    /// What a team's booking page runs on (#580): lead time, slot increment, how far ahead, the zone its
+    /// availability windows are written in, and the length of each level. A team with no row reads back
+    /// the defaults, so nothing needs seeding.
+    /// </summary>
+    public async Task<BookingSettingsInput> GetBookingSettingsAsync(int teamId, CancellationToken cancellationToken)
+    {
+        var settings = await dbContext.TeamBookingSettings.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.TeamId == teamId, cancellationToken);
+        var overrides = await dbContext.TeamBookingDurations.AsNoTracking()
+            .Where(d => d.TeamId == teamId)
+            .ToDictionaryAsync(d => d.Level, d => d.Minutes, cancellationToken);
+
+        return new BookingSettingsInput(
+            settings?.LeadTimeMinutes ?? BookingDefaults.LeadTimeMinutes,
+            settings?.SlotIncrementMinutes ?? BookingDefaults.SlotIncrementMinutes,
+            settings?.MaxDaysAhead ?? BookingDefaults.MaxDaysAhead,
+            settings?.TimeZoneId ?? "America/New_York",
+            BookingDefaults.Minutes(ExamLevels.Technician, overrides),
+            BookingDefaults.Minutes(ExamLevels.General, overrides),
+            BookingDefaults.Minutes(ExamLevels.Extra, overrides));
+    }
+
+    /// <summary>
+    /// Validates and saves a team's booking rules. <b>Every range is checked here, not on the page</b>:
+    /// these values drive what an anonymous public page offers, so a zero increment would loop, an
+    /// unknown zone would throw on every load, and an enormous lead time would silently close booking.
+    ///
+    /// <para>A level's length is stored only when it differs from the default, and the row is removed
+    /// when it is set back — so a team that never customised a length keeps following the defaults.</para>
+    /// </summary>
+    public async Task<TeamActionResult> UpdateBookingSettingsAsync(
+        int teamId, BookingSettingsInput input, int userId, CancellationToken cancellationToken)
+    {
+        if (!await dbContext.Teams.AnyAsync(t => t.Id == teamId, cancellationToken))
+        {
+            return TeamActionResult.NotFound;
+        }
+
+        if (!input.IsValid())
+        {
+            return TeamActionResult.InvalidBookingSettings;
+        }
+
+        var settings = await dbContext.TeamBookingSettings.SingleOrDefaultAsync(s => s.TeamId == teamId, cancellationToken);
+        if (settings is null)
+        {
+            settings = new TeamBookingSettings { TeamId = teamId };
+            dbContext.TeamBookingSettings.Add(settings);
+        }
+
+        settings.LeadTimeMinutes = input.LeadTimeMinutes;
+        settings.SlotIncrementMinutes = input.SlotIncrementMinutes;
+        settings.MaxDaysAhead = input.MaxDaysAhead;
+        settings.TimeZoneId = input.TimeZoneId;
+
+        var existing = await dbContext.TeamBookingDurations.Where(d => d.TeamId == teamId).ToListAsync(cancellationToken);
+        foreach (var (level, minutes) in new[]
+        {
+            (ExamLevels.Technician, input.TechnicianMinutes),
+            (ExamLevels.General, input.GeneralMinutes),
+            (ExamLevels.Extra, input.ExtraMinutes)
+        })
+        {
+            var row = existing.SingleOrDefault(d => d.Level == level);
+            var isDefault = minutes == BookingDefaults.Minutes(level, null);
+            if (isDefault)
+            {
+                if (row is not null)
+                {
+                    dbContext.TeamBookingDurations.Remove(row);
+                }
+            }
+            else if (row is null)
+            {
+                dbContext.TeamBookingDurations.Add(new TeamBookingDuration { TeamId = teamId, Level = level, Minutes = minutes });
+            }
+            else
+            {
+                row.Minutes = minutes;
+            }
+        }
+
+        dbContext.AddAuditLog(userId, "TeamBookingSettingsUpdated", nameof(Team), teamId,
+            $"Booking: lead time {input.LeadTimeMinutes} min, every {input.SlotIncrementMinutes} min, " +
+            $"{input.MaxDaysAhead} days ahead, {input.TimeZoneId}; lengths T {input.TechnicianMinutes} / " +
+            $"G {input.GeneralMinutes} / E {input.ExtraMinutes} min.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: teamId);
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return TeamActionResult.Success;
@@ -647,5 +741,47 @@ public enum TeamActionResult
     ArrlSubmissionLocationRequired,
 
     /// <summary>An ARRL submission email source of TeamAddress was chosen with no address to go with it (#197).</summary>
-    ArrlSubmissionEmailRequired
+    ArrlSubmissionEmailRequired,
+
+    /// <summary>A booking setting was outside its allowed range, or the time zone is not a real one (#580).</summary>
+    InvalidBookingSettings
+}
+
+/// <summary>A team's booking rules as one value, for the settings screen to read and write (#580).</summary>
+public record BookingSettingsInput(
+    int LeadTimeMinutes, int SlotIncrementMinutes, int MaxDaysAhead, string TimeZoneId,
+    int TechnicianMinutes, int GeneralMinutes, int ExtraMinutes)
+{
+    public const int MaxLeadTimeMinutes = 10080;
+    public const int MaxIncrementMinutes = 120;
+    public const int MaxDaysAheadLimit = 180;
+    public const int MinLevelMinutes = 5;
+    public const int MaxLevelMinutes = 240;
+
+    public bool IsValid() =>
+        LeadTimeMinutes is >= 0 and <= MaxLeadTimeMinutes
+        && SlotIncrementMinutes is > 0 and <= MaxIncrementMinutes && SlotIncrementMinutes % 5 == 0
+        && MaxDaysAhead is >= 1 and <= MaxDaysAheadLimit
+        && IsRealZone(TimeZoneId)
+        && InRange(TechnicianMinutes) && InRange(GeneralMinutes) && InRange(ExtraMinutes);
+
+    private static bool InRange(int minutes) => minutes is >= MinLevelMinutes and <= MaxLevelMinutes;
+
+    private static bool IsRealZone(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        try
+        {
+            TimeZoneInfo.FindSystemTimeZoneById(id);
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return false;
+        }
+    }
 }
