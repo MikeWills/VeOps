@@ -10,8 +10,8 @@ namespace VeOps.Core.Payments;
 /// <summary>
 /// Square payment links never auto-expire — an Unpaid Payment's link stays live forever unless
 /// something explicitly deletes it. This scan-based, per-team job deletes the Square link for any
-/// Unpaid Payment whose CreatedUtc is older than Team.PurgeUnpaidLinkDays (default 30, admin-
-/// configurable), then nulls out our own PaymentLinkUrl/SquarePaymentReferenceId/SquarePaymentLinkId
+/// Unpaid Payment that is older than Team.PurgeUnpaidLinkDays (default 30, admin-configurable)
+/// <b>and</b> whose session started longer ago than that, then nulls out our own PaymentLinkUrl/SquarePaymentReferenceId/SquarePaymentLinkId
 /// so the app never shows or resends a link that 404s on Square. SquareLinkPurgedUtc is both the
 /// idempotency guard here and the flag PaymentGenerationService's own "no link -> generate one" scan
 /// checks, so a purged Payment is never silently regenerated on the very next poll. See
@@ -35,7 +35,13 @@ public class SquarePaymentLinkPurgeService(
                         && p.PaymentLinkUrl != null
                         && p.SquareLinkPurgedUtc == null
                         && p.Candidate.Session.TeamId == team.Id
-                        && p.CreatedUtc <= threshold)
+                        && p.CreatedUtc <= threshold
+                        // The session date is what says a link is dead, not the registration date: a
+                        // candidate who signs up 90 days ahead still needs the link they were sent, and
+                        // aging it from creation deleted it two months before their test. A cancelled
+                        // session is the exception — it will never happen, so its date says nothing.
+                        && (p.Candidate.Session.Status != SessionStatus.Active
+                            || p.Candidate.Session.ScheduledStartUtc <= threshold))
             .ToListAsync(cancellationToken);
 
         if (payments.Count == 0)
