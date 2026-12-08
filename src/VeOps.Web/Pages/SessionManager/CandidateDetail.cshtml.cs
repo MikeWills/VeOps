@@ -347,7 +347,7 @@ public class CandidateDetailModel(
             Tested: candidate.Tested,
             HasFelonyDisclosure: isWithdrawn ? null : candidate.HasFelonyDisclosure,
             Payments: candidate.Payments.OrderByDescending(p => p.CreatedUtc)
-                .Select(p => ToPaymentRow(p, candidate.Session.FeeConfiguration, candidate.Session.Status == SessionStatus.Active, timeProvider.GetUtcNow().UtcDateTime)).ToList(),
+                .Select(p => ToPaymentRow(p, candidate.Session.FeeConfiguration, candidate.Session.Status == SessionStatus.Active && candidate.Session.ImportedHistoricallyUtc is null && candidate.PiiPurgedUtc is null, timeProvider.GetUtcNow().UtcDateTime)).ToList(),
             EmailHistory: CandidateEmailHistoryFormatter.Build(candidate, ruleSends),
             OtherAttempts: otherAttempts,
             CanResendConfirmation: can.CanResendConfirmation,
@@ -366,7 +366,7 @@ public class CandidateDetailModel(
     private static string? FormatUtcOrNull(DateTime? value) =>
         EasternTimeFormatter.Format(value, "M/d/yyyy h:mm tt");
 
-    private static PaymentRow ToPaymentRow(Payment payment, FeeConfiguration sessionFee, bool sessionActive, DateTime nowUtc)
+    private static PaymentRow ToPaymentRow(Payment payment, FeeConfiguration sessionFee, bool linksAllowed, DateTime nowUtc)
     {
         var repriceTarget = PaymentRepricing.TargetAmount(payment, sessionFee);
         var (chipClass, chipLabel) = SessionChips.Payment(payment.Status);
@@ -406,7 +406,7 @@ public class CandidateDetailModel(
             payment.Status == PaymentStatus.Unpaid,
             // Reprice already makes a link when it runs, so offering both would be two buttons for one
             // outcome. Re-decided in Core, which also refuses while any link exists.
-            payment.Status == PaymentStatus.Unpaid && repriceTarget is null && sessionActive
+            payment.Status == PaymentStatus.Unpaid && repriceTarget is null && linksAllowed
                 && payment.PaymentLinkUrl is null && payment.SquarePaymentLinkId is null);
     }
 

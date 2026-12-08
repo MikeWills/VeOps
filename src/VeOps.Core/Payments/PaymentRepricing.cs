@@ -57,6 +57,12 @@ public enum RegenerateOutcome
     /// <summary>The session was cancelled, and nothing is ever minted for a cancelled session.</summary>
     SessionNotActive,
 
+    /// <summary>
+    /// Excluded the way the link pass excludes it: a session backfilled by the historical import, or a
+    /// candidate whose personal data was purged. Neither is ever charged.
+    /// </summary>
+    NotEligible,
+
     SquareNotConfigured
 }
 

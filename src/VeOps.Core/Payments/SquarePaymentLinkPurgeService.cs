@@ -38,8 +38,10 @@ public class SquarePaymentLinkPurgeService(
                         && p.CreatedUtc <= threshold
                         // The session date is what says a link is dead, not the registration date: a
                         // candidate who signs up 90 days ahead still needs the link they were sent, and
-                        // aging it from creation deleted it two months before their test.
-                        && p.Candidate.Session.ScheduledStartUtc <= threshold)
+                        // aging it from creation deleted it two months before their test. A cancelled
+                        // session is the exception — it will never happen, so its date says nothing.
+                        && (p.Candidate.Session.Status != SessionStatus.Active
+                            || p.Candidate.Session.ScheduledStartUtc <= threshold))
             .ToListAsync(cancellationToken);
 
         if (payments.Count == 0)

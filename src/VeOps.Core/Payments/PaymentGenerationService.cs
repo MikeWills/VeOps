@@ -372,16 +372,30 @@ public class PaymentGenerationService(
             return RegenerateOutcome.SessionNotActive;
         }
 
+        // The same exclusions the link pass applies, so this button cannot reach what the scan never would.
+        if (session.ImportedHistoricallyUtc is not null || payment.Candidate.PiiPurgedUtc is not null)
+        {
+            return RegenerateOutcome.NotEligible;
+        }
+
         var team = session.Team;
         if (!integrationState.ShouldCall(team, TeamIntegration.Square, "regenerating a payment link") || !team.IsSquareConfigured)
         {
             return RegenerateOutcome.SquareNotConfigured;
         }
 
+        // A purged payment's key belongs to a link the cleanup deliberately deleted, and replaying it
+        // could hand that deleted link straight back, so it gets a fresh one. Any other key means an
+        // earlier attempt may have reached Square without our row hearing, so it is kept and Square
+        // replays that link instead of making a second. Either way the key is saved in the same write
+        // that clears the purge stamp, so the link pass cannot pick the payment up in between with a
+        // key of its own.
+        var wasPurged = payment.SquareLinkPurgedUtc is not null;
         var originalCreated = RestartLinkLifetime(payment, timeProvider.GetUtcNow().UtcDateTime);
-        // Fresh key: the old one may belong to a link Square has since deleted, and replaying it could
-        // hand that deleted link straight back.
-        payment.SquareIdempotencyKey = null;
+        if (wasPurged || payment.SquareIdempotencyKey is null)
+        {
+            payment.SquareIdempotencyKey = Guid.NewGuid().ToString();
+        }
         dbContext.AddAuditLog(userId, "PaymentLinkRegenerated", nameof(Payment), payment.Id,
             $"A new payment link was requested for an unpaid payment of {Usd.Format(payment.Amount)}. Link age restarted from {originalCreated}.",
             timeProvider.GetUtcNow().UtcDateTime, teamId: team.Id);

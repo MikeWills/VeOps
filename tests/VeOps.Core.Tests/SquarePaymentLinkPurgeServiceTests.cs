@@ -81,7 +81,7 @@ public class SquarePaymentLinkPurgeServiceTests
     private static async Task<Payment> SeedPaymentAsync(
         AppDbContext dbContext, Team team, int createdDaysAgo, PaymentStatus status = PaymentStatus.Unpaid,
         string? paymentLinkUrl = "https://square.link/u/order-old", string? squarePaymentLinkId = "link-old",
-        DateTime? squareLinkPurgedUtc = null, int? sessionStartedDaysAgo = null)
+        DateTime? squareLinkPurgedUtc = null, int? sessionStartedDaysAgo = null, SessionStatus sessionStatus = SessionStatus.Active)
     {
         var vec = new Vec { Name = "ARRL" };
         var user = new User { Name = "System", Email = "system@localhost", Role = UserRole.SystemAdmin };
@@ -105,7 +105,7 @@ public class SquarePaymentLinkPurgeServiceTests
             Vec = vec,
             Team = team,
             FeeConfiguration = feeConfiguration,
-            Status = SessionStatus.Active,
+            Status = sessionStatus,
             CreatedUtc = Now
         };
         var candidate = new Candidate
@@ -187,6 +187,22 @@ public class SquarePaymentLinkPurgeServiceTests
         Assert.Equal(0, result.Purged);
         Assert.Empty(square.DeletedPaymentLinkIds);
         Assert.NotNull((await dbContext.Payments.SingleAsync(p => p.Id == payment.Id)).PaymentLinkUrl);
+    }
+
+    /// <summary>
+    /// A cancelled session's link is dead the day it is cancelled, however far off its date was. The
+    /// session-date condition is for sessions that may still happen.
+    /// </summary>
+    [Fact]
+    public async Task CancelledSession_WithADateStillAhead_IsPurgedOnceThePaymentIsOldEnough()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext, purgeDays: 30);
+        await SeedPaymentAsync(dbContext, team, createdDaysAgo: 90, sessionStartedDaysAgo: -60, sessionStatus: SessionStatus.Cancelled);
+
+        var result = await CreateService(dbContext, new FakeSquareClient()).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(1, result.Purged);
     }
 
     [Theory]

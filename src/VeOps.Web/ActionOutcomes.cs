@@ -151,6 +151,7 @@ public static class ActionOutcomes
         RegenerateOutcome.AlreadyHasLink => new(false, "This payment already has a working link, so no new one was made."),
         RegenerateOutcome.NotUnpaid => new(false, "Only an unpaid payment can be given a link."),
         RegenerateOutcome.SessionNotActive => new(false, "This session was cancelled, so no payment link is made for it."),
+        RegenerateOutcome.NotEligible => new(false, "No payment link is made for a session imported from history or a candidate whose personal data was purged."),
         RegenerateOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team. Nothing was changed."),
         _ => new(false, "Payment not found.")
     };

@@ -938,6 +938,90 @@ public class PaymentGenerationServiceTests
     }
 
     [Fact]
+    public async Task Regenerate_PurgedPayment_UsesAFreshKeyRatherThanReplayingTheDeletedLink()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        payment.SquareIdempotencyKey = "key-of-the-deleted-link";
+        await dbContext.SaveChangesAsync();
+        var square = new FakeSquareClient();
+
+        await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.NotEqual("key-of-the-deleted-link", Assert.Single(square.Calls).IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task Regenerate_PaymentWithAKeyButNoLinkAndNeverPurged_ReusesTheKey()
+    {
+        // The shape a crash leaves: the key was saved, Square may have made the link, and our row never
+        // heard. Reusing the key makes Square hand back that link instead of minting a second one.
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        payment.SquareLinkPurgedUtc = null;
+        payment.SquareIdempotencyKey = "key-from-a-crashed-attempt";
+        await dbContext.SaveChangesAsync();
+        var square = new FakeSquareClient();
+
+        await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal("key-from-a-crashed-attempt", Assert.Single(square.Calls).IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task Regenerate_WhenSquareFails_KeepsTheKeySoTheNextAttemptCannotDuplicateTheLink()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        var failing = new FakeSquareClient { ThrowOnNextCall = new HttpRequestException("timed out") };
+
+        await CreateService(dbContext, failing).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+        var keyUsed = Assert.Single(failing.Calls).IdempotencyKey;
+
+        // The link pass (or a second click) now retries; it must present the same key.
+        var retry = new FakeSquareClient();
+        await CreateService(dbContext, retry).RunAsync(team, CancellationToken.None);
+        Assert.Equal(keyUsed, Assert.Single(retry.Calls).IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task Regenerate_ForAnImportedHistoricalSession_IsRefused()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team, importedHistoricallyUtc: Now.AddDays(-30));
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        // Same exclusion as the link pass: a backfilled historical candidate is never charged.
+        Assert.Equal(RegenerateOutcome.NotEligible, outcome);
+        Assert.Empty(square.Calls);
+    }
+
+    [Fact]
+    public async Task Regenerate_ForACandidateWhosePersonalDataWasPurged_IsRefused()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var candidate = await SeedCandidateAsync(dbContext, team, purged: true);
+        var payment = await SeedPurgedPaymentAsync(dbContext, candidate);
+        var square = new FakeSquareClient();
+
+        var outcome = await CreateService(dbContext, square).RegenerateLinkAsync(payment.Id, 7, CancellationToken.None);
+
+        Assert.Equal(RegenerateOutcome.NotEligible, outcome);
+        Assert.Empty(square.Calls);
+    }
+
+    [Fact]
     public async Task Regenerate_UnknownPayment_IsNotFound()
     {
         await using var dbContext = CreateContext();
