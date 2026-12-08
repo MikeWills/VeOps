@@ -72,6 +72,7 @@ Each payment is repriced by hand, one at a time. That is deliberate while there 
   run summary (`vec-change-blocked N`). Adding it would mean a new `SkippedSessionReason` and
   alert wording, since the existing alert says "Session not ingested", which is wrong for a session
   we already hold.
+- Veterans and a $0 youth rate are waived rather than repriced: see `docs/fee-waivers.md`.
 - A session where someone has **already paid** is never moved automatically. Whether to refund the
   difference or let the payment stand is a human call, and a refund is a separate action.
 - Repricing is one candidate at a time. A bulk "reprice everyone on this session" is not built.

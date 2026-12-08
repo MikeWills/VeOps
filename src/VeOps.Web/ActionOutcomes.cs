@@ -143,6 +143,15 @@ public static class ActionOutcomes
         _ => new(false, "Payment not found.")
     };
 
+    /// <summary>Waiving an unpaid payment (a veteran, or anyone the team does not charge). Says what happens to the candidate's link, because the email they already hold still carries it.</summary>
+    public static ActionOutcome WaiveFee(WaiveOutcome outcome) => outcome switch
+    {
+        WaiveOutcome.Success => new(true, "Fee waived. The candidate owes nothing, and their payment link no longer works."),
+        WaiveOutcome.NotUnpaid => new(false, "Only an unpaid payment can be waived. For one that was paid, issue a refund instead."),
+        WaiveOutcome.SquareNotConfigured => new(false, "Square is not set up (or is switched off) for this team, so the existing payment link cannot be removed. Nothing was changed."),
+        _ => new(false, "Payment not found.")
+    };
+
     public static ActionOutcome MarkPaid(CandidateActionResult result) =>
         Candidate(result, "Payment marked paid.", "Could not mark payment paid.");
 

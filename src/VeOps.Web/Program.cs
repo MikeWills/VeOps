@@ -90,6 +90,8 @@ builder.Services.AddSingleton<ISquareClient, SquareClient>();
 builder.Services.AddSingleton<TeamIntegrationState>();
 
 builder.Services.AddScoped<PaymentGenerationService>();
+// Waives an unpaid payment: the candidate page's Waive fee, and the youth confirmation when the youth rate is $0.
+builder.Services.AddScoped<PaymentWaiverService>();
 // Backs the public, unauthenticated youth-rate confirmation page (Pages/Public/YouthConfirm).
 builder.Services.AddScoped<YouthPaymentConfirmationService>();
 // Every Square value lives on Team (multi-team) — credentials, the environment they were issued

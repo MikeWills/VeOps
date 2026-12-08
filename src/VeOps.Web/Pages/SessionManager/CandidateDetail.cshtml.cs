@@ -33,6 +33,7 @@ public class CandidateDetailModel(
     CandidateNotificationService candidateNotificationService,
     RefundService refundService,
     PaymentGenerationService paymentGenerationService,
+    PaymentWaiverService paymentWaiverService,
     TimeProvider timeProvider) : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -149,6 +150,30 @@ public class CandidateDetailModel(
         Apply(ActionOutcomes.RepricePayment(
             await paymentGenerationService.RepriceUnpaidPaymentAsync(paymentId, auth.Value.User.Id, CancellationToken.None),
             target ?? 0m));
+        return RedirectToPage(new { id = Id });
+    }
+
+    /// <summary>
+    /// Marks an unpaid payment as owing nothing — a veteran, or anyone else the team does not charge.
+    /// A reason is required and goes in the audit log only: it is deliberately not stored on the
+    /// candidate, since "veteran" is sensitive and a waiver with no recorded reason is just a payment
+    /// that quietly stopped being owed.
+    /// </summary>
+    public async Task<IActionResult> OnPostWaiveFeeAsync(int paymentId, string? reason)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+        if (!await PaymentBelongsToCandidateAsync(paymentId)) return Forbid();
+
+        reason = reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            Apply(new ActionOutcome(false, "Enter a reason for waiving the fee."));
+            return RedirectToPage(new { id = Id });
+        }
+
+        Apply(ActionOutcomes.WaiveFee(
+            await paymentWaiverService.WaiveAsync(paymentId, auth.Value.User.Id, reason.Length > 200 ? reason[..200] : reason, CancellationToken.None)));
         return RedirectToPage(new { id = Id });
     }
 
@@ -362,7 +387,8 @@ public class CandidateDetailModel(
             Usd.Raw(eligibility.RemainingUsd),
             [.. payment.Refunds.OrderByDescending(r => r.RequestedUtc).Select(ToRefundRow)],
             repriceTarget is not null,
-            repriceTarget is { } t ? Usd.Format(t) : null);
+            repriceTarget is { } t ? Usd.Format(t) : null,
+            payment.Status == PaymentStatus.Unpaid);
     }
 
     /// <summary>
@@ -471,7 +497,9 @@ public class CandidateDetailModel(
         /// <summary>Unpaid and out of step with the session's fee schedule — offered a Reprice. Re-decided in Core (<see cref="PaymentRepricing"/>).</summary>
         bool CanReprice,
         /// <summary>What Reprice would change it to, for the confirmation line. Null when CanReprice is false.</summary>
-        string? RepriceTargetLine);
+        string? RepriceTargetLine,
+        /// <summary>Unpaid, so the fee can still be waived. Re-decided in Core (<see cref="PaymentWaiverService"/>).</summary>
+        bool CanWaive);
 
     /// <param name="FailureDetail">Square's reason, shown only on a rejected or failed refund.</param>
     public record RefundRow(
