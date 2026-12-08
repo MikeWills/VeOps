@@ -288,7 +288,13 @@ public class IndexModel(
         var user = await userManager.GetRequiredUserAsync(dbContext, User);
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
-        var rows = await ApplyFilters(accessScope.Scope(dbContext.Sessions, user, TeamId), now, out _)
+        // Ticked rows win over the filters: the filters describe what the list shows, the ticks are what
+        // the person actually wants on the form. Still scoped to what this user may see.
+        var candidates = Pick.Count > 0
+            ? accessScope.Scope(dbContext.Sessions, user, TeamId).Where(s => Pick.Contains(s.Id))
+            : ApplyFilters(accessScope.Scope(dbContext.Sessions, user, TeamId), now, out _);
+
+        var rows = await candidates
             .Where(s => s.Status != SessionStatus.Cancelled && s.ScheduledStartUtc > now)
             .Select(s => new { s.TeamId, s.ScheduledStartUtc })
             .ToListAsync(HttpContext.RequestAborted);
@@ -322,6 +328,13 @@ public class IndexModel(
         return File(System.Text.Encoding.UTF8.GetBytes(text.Replace("\n", "\r\n")), "text/plain; charset=utf-8",
             TableExport.FileName("ARRL session form", today, "txt"));
     }
+
+    /// <summary>
+    /// Session ids ticked on the list for the ARRL form (<c>pick</c>, repeated). Empty means "use the
+    /// filters". Ids the user cannot see are dropped by the scope, never trusted.
+    /// </summary>
+    [BindProperty(SupportsGet = true, Name = "pick")]
+    public List<int> Pick { get; set; } = [];
 
     public string BuildArrlFormUrl() => $"{BuildPageUrl(1)}&handler=ArrlForm";
 
