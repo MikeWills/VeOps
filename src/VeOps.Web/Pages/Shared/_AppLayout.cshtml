@@ -1,4 +1,4 @@
-﻿@using Microsoft.AspNetCore.Antiforgery
+@using Microsoft.AspNetCore.Antiforgery
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.EntityFrameworkCore
 @using VeOps.Core.Authorization
@@ -137,6 +137,8 @@
                     <span class="nav-badge">@badges.SessionsPendingVecSubmission</span>
                 }
             </a>
+            @* Every role, TeamLeads included (#580) — the page is [Authorize(Roles = AllRoles)]. *@
+            <a asp-page="/SessionManager/Availability" class="@(activeNav == "Availability" ? "active" : "")">Availability</a>
             @* Applicants/VEs are deliberately dropdowns even at one item today — they're the homes
                more applicant- and VE-facing pages land in, so the nav doesn't reshuffle later. The
                Applicants badge sits on the trigger since a badge inside a closed menu is invisible. *@
