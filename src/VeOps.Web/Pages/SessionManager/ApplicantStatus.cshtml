@@ -1,4 +1,4 @@
-﻿@page
+@page
 @model VeOps.Web.Pages.SessionManager.ApplicantStatusModel
 @using VeOps.Core.Navigation
 @{
@@ -43,6 +43,10 @@ else
            own SMTP credentials, and letting the picker answer that question is simpler than a second
            control here asking it again. Built for a real FCC-wide processing stall (Admin/FccStatus):
            reminders suppressed, and a human still wants to tell some or all of these people why. *@
+        <div class="export-links">
+            <a class="btn-secondary btn-sm" asp-page-handler="Export" asp-route-list="pending" asp-route-format="csv" asp-route-teamId="@Model.TeamId" title="Download this table as a spreadsheet file">CSV</a>
+            <a class="btn-secondary btn-sm" asp-page-handler="Export" asp-route-list="pending" asp-route-format="md" asp-route-teamId="@Model.TeamId" title="Download this table as text to paste into Discord">Discord</a>
+        </div>
         @if (Model.TeamId is int teamId && Model.Pending.Count > 0)
         {
             <a class="btn-secondary btn-sm" asp-page="/SessionManager/ApplicantStatusEmail" asp-route-teamId="@teamId">Email these candidates</a>
@@ -110,6 +114,10 @@ else
         <div>
             <h2 style="font-size:16px;">Recently issued</h2>
             <p class="eyebrow" style="margin-top:0;">Granted in the last @VeOps.Web.Pages.SessionManager.ApplicantStatusModel.RecentlyIssuedWindowDays days</p>
+        </div>
+        <div class="export-links">
+            <a class="btn-secondary btn-sm" asp-page-handler="Export" asp-route-list="recent" asp-route-format="csv" asp-route-teamId="@Model.TeamId" title="Download this table as a spreadsheet file">CSV</a>
+            <a class="btn-secondary btn-sm" asp-page-handler="Export" asp-route-list="recent" asp-route-format="md" asp-route-teamId="@Model.TeamId" title="Download this table as text to paste into Discord">Discord</a>
         </div>
     </div>
     <div class="table-scroll">

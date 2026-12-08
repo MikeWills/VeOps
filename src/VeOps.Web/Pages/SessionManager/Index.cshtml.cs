@@ -8,6 +8,7 @@ using VeOps.Core.Authorization;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
 using VeOps.Core.Sessions;
+using VeOps.Core.Uls;
 using VeOps.Core.VecSubmissions;
 
 namespace VeOps.Web.Pages.SessionManager;
@@ -239,6 +240,43 @@ public class IndexModel(
 
         Sessions = rows.Select(r => ToRow(r, now, user)).ToList();
     }
+
+    /// <summary>
+    /// CSV of every session matching the current filters (#590) — all pages, not just the one on screen,
+    /// oldest first so it reads as a calendar. Session facts only: no candidate data is read at all.
+    /// Same filter and team scoping as the list itself, so the file is what the filters describe.
+    /// </summary>
+    public async Task<IActionResult> OnGetExportAsync()
+    {
+        ResolveFilterState();
+
+        var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
+        var query = ApplyFilters(accessScope.Scope(dbContext.Sessions, user, TeamId), now, out _);
+        var rows = await query
+            .OrderBy(s => s.ScheduledStartUtc)
+            .Select(s => new
+            {
+                s.ScheduledStartUtc, s.DurationMinutes, Team = s.Team.Name, Vec = s.Vec.Name, s.ExtId,
+                s.Status, s.RescheduleFlaggedForReview, s.TestingCompletedUtc, s.ExamToolsClosedUtc, s.ZoomJoinUrl
+            })
+            .ToListAsync(HttpContext.RequestAborted);
+
+        var table = SessionListExport.ToTable(rows.Select(r => new SessionExportRow(
+            r.ScheduledStartUtc, r.DurationMinutes, r.Team, r.Vec, r.ExtId,
+            SessionChips.Status(r.Status, r.RescheduleFlaggedForReview,
+                SessionCompletion.IsCompleted(r.TestingCompletedUtc, r.ExamToolsClosedUtc),
+                hasStarted: r.ScheduledStartUtc <= now).Label,
+            r.ZoomJoinUrl)));
+
+        var today = DateOnly.FromDateTime(UlsSchedule.ToEasternDate(now));
+        return File(CsvExport.ToBytes(new System.Text.StringBuilder(TableExport.ToCsv(table))), "text/csv",
+            TableExport.FileName("Sessions", today, "csv"));
+    }
+
+    /// <summary>Link to <see cref="OnGetExportAsync"/> carrying the current filters (page and size are ignored by it).</summary>
+    public string BuildExportUrl() => $"{BuildPageUrl(1)}&handler=Export";
 
     /// <summary>
     /// Reconciles the three sources of filter state — the submitted form, the remembered cookie, and
