@@ -119,10 +119,16 @@ public class FormBindingTests
 
     private static readonly Regex FormId = new(@"\bid=""(?<id>[^""]+)""", RegexOptions.Compiled);
 
-    /// <summary>Framework-supplied, never declared on a page model.</summary>
+    /// <summary>
+    /// Framework-supplied, never declared on a page model. <c>handler</c> is Razor Pages' own routing key:
+    /// a GET form cannot carry a handler in its action (the browser replaces the query string), so it posts
+    /// it as a hidden field and the framework picks <c>OnGet{Handler}</c>. Whether that handler exists is
+    /// what <c>EveryFormTargetsAHandlerThatExists</c> is for.
+    /// </summary>
     private static readonly HashSet<string> AlwaysBound = new(StringComparer.OrdinalIgnoreCase)
     {
-        "__RequestVerificationToken"
+        "__RequestVerificationToken",
+        "handler"
     };
 
     /// <param name="Handlers">
