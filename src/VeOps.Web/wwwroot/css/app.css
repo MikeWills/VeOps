@@ -767,6 +767,7 @@ footer.roster { margin-top: 28px; background: var(--surface); border: 1px solid 
 
 .vesm-alert { border-radius: 6px; padding: 10px 16px; font-size: 13px; margin-bottom: 20px; }
 .vesm-alert.success { background: var(--green-dim); color: var(--chip-green-text); border: 1px solid var(--green); }
+.vesm-alert.info { background: var(--amber-dim); color: var(--chip-amber-text); border: 1px solid var(--amber); }
 .vesm-alert.error { background: var(--brick-dim); color: var(--chip-brick-text); border: 1px solid var(--brick); }
 
 /* overflow-y + padding matter on a phone: a confirmation modal taller than the viewport would

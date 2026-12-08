@@ -81,7 +81,7 @@ public class SquarePaymentLinkPurgeServiceTests
     private static async Task<Payment> SeedPaymentAsync(
         AppDbContext dbContext, Team team, int createdDaysAgo, PaymentStatus status = PaymentStatus.Unpaid,
         string? paymentLinkUrl = "https://square.link/u/order-old", string? squarePaymentLinkId = "link-old",
-        DateTime? squareLinkPurgedUtc = null)
+        DateTime? squareLinkPurgedUtc = null, int? sessionStartedDaysAgo = null, SessionStatus sessionStatus = SessionStatus.Active)
     {
         var vec = new Vec { Name = "ARRL" };
         var user = new User { Name = "System", Email = "system@localhost", Role = UserRole.SystemAdmin };
@@ -98,12 +98,14 @@ public class SquarePaymentLinkPurgeServiceTests
         {
             ExamToolsSessionId = "session-1",
             Title = "July Session",
-            ScheduledStartUtc = Now.AddDays(4),
+            // Defaults to the payment's own age, so "created 31 days ago" still reads as a link both
+            // old enough and attached to a session that has come and gone. Negative = still ahead.
+            ScheduledStartUtc = Now.AddDays(-(sessionStartedDaysAgo ?? createdDaysAgo)),
             DurationMinutes = 60,
             Vec = vec,
             Team = team,
             FeeConfiguration = feeConfiguration,
-            Status = SessionStatus.Active,
+            Status = sessionStatus,
             CreatedUtc = Now
         };
         var candidate = new Candidate
@@ -165,6 +167,57 @@ public class SquarePaymentLinkPurgeServiceTests
         Assert.Empty(square.DeletedPaymentLinkIds);
         var unchanged = await dbContext.Payments.SingleAsync(p => p.Id == payment.Id);
         Assert.NotNull(unchanged.PaymentLinkUrl);
+    }
+
+    /// <summary>
+    /// The case that made the cleanup wrong: registering early. The link was aged from when the payment
+    /// was created, so a candidate who signed up 90 days ahead lost a link that was still needed for a
+    /// session two months away. The session date is what says a link is dead.
+    /// </summary>
+    [Fact]
+    public async Task PaymentOlderThanThreshold_ButSessionStillAhead_IsUntouched()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext, purgeDays: 30);
+        var payment = await SeedPaymentAsync(dbContext, team, createdDaysAgo: 90, sessionStartedDaysAgo: -60);
+        var square = new FakeSquareClient();
+
+        var result = await CreateService(dbContext, square).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(0, result.Purged);
+        Assert.Empty(square.DeletedPaymentLinkIds);
+        Assert.NotNull((await dbContext.Payments.SingleAsync(p => p.Id == payment.Id)).PaymentLinkUrl);
+    }
+
+    /// <summary>
+    /// A cancelled session's link is dead the day it is cancelled, however far off its date was. The
+    /// session-date condition is for sessions that may still happen.
+    /// </summary>
+    [Fact]
+    public async Task CancelledSession_WithADateStillAhead_IsPurgedOnceThePaymentIsOldEnough()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext, purgeDays: 30);
+        await SeedPaymentAsync(dbContext, team, createdDaysAgo: 90, sessionStartedDaysAgo: -60, sessionStatus: SessionStatus.Cancelled);
+
+        var result = await CreateService(dbContext, new FakeSquareClient()).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(1, result.Purged);
+    }
+
+    [Theory]
+    [InlineData(10, 0)] // session was 10 days ago: still inside the grace period
+    [InlineData(29, 0)]
+    [InlineData(31, 1)] // more than 30 days after the session: the link is dead weight
+    public async Task LinkIsKeptUntilTheThresholdHasPassedSinceTheSession(int sessionStartedDaysAgo, int expectedPurged)
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext, purgeDays: 30);
+        await SeedPaymentAsync(dbContext, team, createdDaysAgo: 90, sessionStartedDaysAgo: sessionStartedDaysAgo);
+
+        var result = await CreateService(dbContext, new FakeSquareClient()).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(expectedPurged, result.Purged);
     }
 
     [Fact]

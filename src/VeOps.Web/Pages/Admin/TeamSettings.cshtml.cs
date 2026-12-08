@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -38,6 +38,16 @@ public class TeamSettingsModel(AppDbContext dbContext, UserManager<User> userMan
     public Team? Team { get; private set; }
     public EmailSettings? EmailSettings { get; private set; }
 
+    /// <summary>The team's booking rules (#580) — defaults when it has never saved any.</summary>
+    public BookingSettingsInput? BookingSettings { get; private set; }
+
+    /// <summary>US zones a team can pick. The list is a convenience, not the validation: the service accepts any real zone.</summary>
+    public static readonly string[] BookingTimeZones =
+    [
+        "America/New_York", "America/Chicago", "America/Denver", "America/Phoenix",
+        "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu"
+    ];
+
     public async Task<IActionResult> OnGetAsync()
     {
         var user = await userManager.GetUserWithManagerAsync(dbContext, User);
@@ -74,6 +84,7 @@ public class TeamSettingsModel(AppDbContext dbContext, UserManager<User> userMan
 
         TeamId = Team.Id;
         EmailSettings = await dbContext.EmailSettings.FirstOrDefaultAsync(e => e.TeamId == Team.Id);
+        BookingSettings = await teamSettingsService.GetBookingSettingsAsync(Team.Id, HttpContext.RequestAborted);
         return Page();
     }
 
@@ -114,6 +125,33 @@ public class TeamSettingsModel(AppDbContext dbContext, UserManager<User> userMan
         SetStatus(result, integrationOverridesEnabled
             ? "Integration switches updated."
             : "Integration overrides turned off — this team is fully live again.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
+    public async Task<IActionResult> OnPostUpdateSessionTextAsync(string? publicNotes, string? applicantNotes)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateSessionTextAsync(
+            auth.Value.Team.Id, publicNotes, applicantNotes, auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "Session text updated.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
+    public async Task<IActionResult> OnPostUpdateBookingAsync(
+        int leadTimeMinutes, int slotIncrementMinutes, int maxDaysAhead, string? timeZoneId,
+        int technicianMinutes, int generalMinutes, int extraMinutes)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateBookingSettingsAsync(
+            auth.Value.Team.Id,
+            new BookingSettingsInput(leadTimeMinutes, slotIncrementMinutes, maxDaysAhead, timeZoneId ?? string.Empty,
+                technicianMinutes, generalMinutes, extraMinutes),
+            auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "Booking settings updated.");
         return RedirectToPage(new { teamId = auth.Value.Team.Id });
     }
 
@@ -303,6 +341,13 @@ public class TeamSettingsModel(AppDbContext dbContext, UserManager<User> userMan
 
             TeamActionResult.LogoUnsupportedFormat =>
                 "That logo wasn't a PNG or JPEG. (The file's own contents are checked, not its name.)",
+
+            TeamActionResult.InvalidBookingSettings =>
+                "One of the booking settings was out of range. Lead time is 0 minutes to 7 days, the step is a multiple of "
+                + "5 up to 120 minutes, days ahead is 1 to 180, and each exam length is 5 to 240 minutes.",
+
+            TeamActionResult.InvalidSessionText =>
+                $"A session text can be at most {TeamSettingsService.MaxSessionTextLength:N0} characters.",
 
             TeamActionResult.NameRequired => "Enter a team name.",
             TeamActionResult.DuplicateName => "Another team already has that name.",

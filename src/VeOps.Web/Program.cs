@@ -1,4 +1,4 @@
-﻿using System.Threading.RateLimiting;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -90,6 +90,8 @@ builder.Services.AddSingleton<ISquareClient, SquareClient>();
 builder.Services.AddSingleton<TeamIntegrationState>();
 
 builder.Services.AddScoped<PaymentGenerationService>();
+// Waives an unpaid payment: the candidate page's Waive fee, and the youth confirmation when the youth rate is $0.
+builder.Services.AddScoped<PaymentWaiverService>();
 // Backs the public, unauthenticated youth-rate confirmation page (Pages/Public/YouthConfirm).
 builder.Services.AddScoped<YouthPaymentConfirmationService>();
 // Every Square value lives on Team (multi-team) — credentials, the environment they were issued
@@ -145,6 +147,13 @@ builder.Services.AddScoped<VolunteerExaminerManagementService>();
 builder.Services.AddScoped<DiscordTagSyncService>();
 builder.Services.AddScoped<VolunteerExaminerMergeService>();
 builder.Services.AddScoped<VolunteerExaminerImportService>();
+builder.Services.AddScoped<VeOps.Core.Booking.AvailabilityService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingSlotService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingRequestService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingDecisionService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingNotificationService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookedSessionCreationService>();
+builder.Services.AddScoped<VeOps.Core.Booking.BookingPendingQuery>();
 builder.Services.AddScoped<VeSelfServiceLinkService>();
 builder.Services.AddScoped<VeEmailChangeService>();
 builder.Services.AddScoped<VeSessionInvitationService>();

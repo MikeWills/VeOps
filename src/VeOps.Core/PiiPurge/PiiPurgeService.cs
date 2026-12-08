@@ -65,10 +65,53 @@ public class PiiPurgeService(
         result.FailedCandidatesPurged = await PurgeFailedCandidatesAsync(cutoffExclusive, retentionWindowDays, now, cancellationToken);
         result.AlreadyPurgedCandidatesRepaired = await RepairIncompletelyPurgedCandidatesAsync(now, cancellationToken);
 
+        await PurgeBookingAsync(now, retentionWindowDays, result, cancellationToken);
+
         result.VolunteerExaminersPurged = await PurgeInactiveVolunteerExaminersAsync(now, settings.VeContactRetentionYears, cancellationToken);
 
         logger.LogInformation("PII purge run finished: {Result}", result);
         return result;
+    }
+
+    /// <summary>
+    /// Deletes booking requests and past availability windows once they are older than the same
+    /// retention window as candidate PII (#580). Deleted outright, not blanked: unlike a Candidate, a
+    /// request has no history worth keeping and nothing else points at it.
+    ///
+    /// <para>A request is anchored on its <b>last</b> slot's end, so it stays while any time it asked
+    /// for is still inside the window. Loaded then removed rather than <c>ExecuteDelete</c>d, so the
+    /// slots go with it the same way on every provider; the volume is a handful of rows.</para>
+    /// </summary>
+    private async Task PurgeBookingAsync(DateTime now, int retentionWindowDays, PiiPurgeResult result, CancellationToken cancellationToken)
+    {
+        var cutoff = now.AddDays(-retentionWindowDays);
+
+        var expired = await dbContext.BookingRequests
+            .Include(r => r.Slots)
+            .Where(r => r.Slots.Max(s => s.EndUtc) <= cutoff)
+            .ToListAsync(cancellationToken);
+        // A request with no slots cannot be made through the service, but would never match above and
+        // would sit forever, so age it out on its own creation date.
+        expired.AddRange(await dbContext.BookingRequests
+            .Include(r => r.Slots)
+            .Where(r => !r.Slots.Any() && r.CreatedUtc <= cutoff)
+            .ToListAsync(cancellationToken));
+        if (expired.Count > 0)
+        {
+            dbContext.BookingRequestSlots.RemoveRange(expired.SelectMany(r => r.Slots));
+            dbContext.BookingRequests.RemoveRange(expired);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            result.BookingRequestsPurged = expired.Count;
+        }
+
+        var cutoffDate = DateOnly.FromDateTime(cutoff);
+        var oldWindows = await dbContext.AvailabilityWindows.Where(w => w.Date < cutoffDate).ToListAsync(cancellationToken);
+        if (oldWindows.Count > 0)
+        {
+            dbContext.AvailabilityWindows.RemoveRange(oldWindows);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            result.AvailabilityWindowsPurged = oldWindows.Count;
+        }
     }
 
     /// <summary>
