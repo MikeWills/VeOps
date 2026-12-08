@@ -126,3 +126,79 @@ before PR 3 (the public page) ships**, since PR 3 is the first thing that writes
 - Booking settings (lead time, increment, max days, time zone) and the per-level durations are team
   policy rather than a schedule, so they stay on Team Settings for admins. Not stated by Mike; easy
   to open up if wanted.
+
+## The availability page (PR 2)
+
+`Pages/SessionManager/Availability`, `[Authorize(Roles = RoleGroups.AllRoles)]`, with a nav link for
+every role. The rules live in `AvailabilityService` (Core), not the page:
+
+- Add and delete only; to change hours, remove and re-add. Edit can come if it is missed.
+- A window needs end after start, a date no earlier than **today in the team's zone**, a lead who is
+  on the team (SystemAdmins are not on a roster), and no overlap with **that lead's own** other
+  window that day. Back-to-back is fine; two different leads overlapping is the normal case.
+- Everything is checked against the window's own team, never a team id the browser sent. Anyone who
+  can view the team may add or delete.
+- Add and delete are audit-logged with the team id, so a TeamAdmin sees them.
+- A window whose lead resolves to no ExamTools call sign (`ExamToolsLeadCallsign`) is flagged in the
+  list, so the gap is visible long before Phase 2 needs it.
+
+Booking settings and per-level durations are **not** here: they are admin-only team policy and go on
+Team Settings (next).
+
+## Notifications and multi-slot requests (decided / proposed 2026-12-07)
+
+**Who is emailed when a request arrives (decided).** The **lead whose window covers the requested
+time and the Session Manager that lead operates under**, by default. Where the time is **shared**
+(several leads' windows cover it) it goes to **all of those leads** (and their managers), de-duplicated
+so nobody gets two. **The banner on every page covers everyone else** who can approve. One email per
+*request*, however many times it lists. Through the message trigger system, like the rest.
+
+**A candidate may ask for up to three different times (decided — requirement; the model below is a
+proposal).** They are alternatives for the *same* exam, so approving one means the others are no longer
+wanted. **Sending a "declined" email for the other two would be confusing**, because the candidate has
+just been approved. So:
+
+- **No per-time declines, ever.** A candidate receives at most one outcome email per request: *approved
+  for <time>*, or *declined* (only when nothing was approved).
+- **Proposed model:** one `BookingRequest` (candidate, levels, status) with up to three
+  `BookingRequestSlot` rows (start, end — each frozen at request time, each with its own length from the
+  levels). Approving picks **one slot**; the request becomes Approved, records which slot, and the others
+  are closed silently as *Superseded* — a state, not an email. **Decline** applies to the whole request
+  and is the only decline email.
+- **A slot can die on its own** (another candidate is approved into it, its window is removed, its start
+  passes). The request stays pending on its remaining slots; the approval screen shows which are still
+  open and offers only those. If none are left the request expires — one *expired* outcome, not three.
+- **The approval screen** therefore lists a request with its slots and offers "Approve this time" per
+  open slot plus "Decline request".
+- Because the data model is not merged yet, splitting slots out of `BookingRequest` is a small change to
+  PR 1 now and a migration later.
+
+**Open:** whether a candidate is emailed on *submit* ("we got your request"). Recommended, not decided:
+without it, a mistyped address is never discovered.
+
+## The public booking page (PR 3)
+
+`/Book/{teamCode}` (the team's ExamTools code, already public) is anonymous, antiforgery-protected and in the
+Interactive rate-limit bucket. A team takes bookings when it has upcoming availability windows — there is no
+separate on/off switch, and a team with no settings row uses `BookingDefaults`.
+
+- **Slots** come from `SlotCalculator` (pure). A block must fit inside one lead's window; starts step from each
+  window's start; lead time bounds the earliest start (inclusive), max-days the latest. Window times are
+  wall-clock in the team zone, so DST moves the UTC hour; a time in the spring-forward gap is skipped.
+- **Capacity**: a time is full when approved bookings overlapping it equal the leads covering it. Pending requests
+  hold nothing, so nobody can lock a calendar by filing requests they never keep.
+- **Submit** (`BookingRequestService`) trusts nothing posted: every start is recomputed against the current slots,
+  one bad time refuses the whole request, 1–3 distinct times, and one address may hold at most 3 pending requests
+  per team. Each slot's end is frozen from the durations at submit time. The audit entry carries no name or address.
+- **Retention**: `PiiPurgeService` deletes a booking request once its *last* slot ended more than
+  `PiiRetentionWindowDays` ago, and availability windows once their date is that old. No-op while the window is
+  unset. The privacy page says so.
+- Not here yet: approval screen, banner, emails, expiry job (PR 4) and the ExamTools write (Phase 2).
+
+## Decisions confirmed (2026-12-07)
+
+- **Multi-slot requests are the model**: up to three offered times, one approved. Approving one supersedes the
+  rest silently; a decline email goes out only when nothing was approved.
+- **Candidate receipt email**: every submitted request sends a "We got your request" email to the candidate,
+  immediately, listing the times they offered. It is separate from the approved/declined emails and goes out once
+  per request, not per slot. Built in PR 4 with the other booking emails, as a message trigger.

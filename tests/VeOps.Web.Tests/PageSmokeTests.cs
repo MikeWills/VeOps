@@ -50,6 +50,8 @@ public class PageSmokeTests : IAsyncLifetime
         ["userId"] = _factory.Seeded.UserId.ToString(),
         // Any well-formed guid: the page should tell an unknown token it is unknown, not throw.
         ["token"] = Guid.Empty.ToString(),
+        // The seeded team's ExamTools code: the public booking page (/Book/{teamCode}).
+        ["teamCode"] = "TEST",
         // The in-app manual (/Help): a page name and a screenshot name that exist in docs/wiki.
         ["name"] = "Glossary",
         ["file"] = "session-detail.png"
