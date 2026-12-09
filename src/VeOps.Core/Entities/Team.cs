@@ -37,6 +37,14 @@ public class Team
     /// <summary>Markdown for ExamTools' "Notes for applicant (email)" box (<c>emailText</c>). See <see cref="SessionPublicNotes"/>.</summary>
     public string? SessionApplicantNotes { get; set; }
 
+    /// <summary>
+    /// The VEC (ExamTools' <c>vec</c> code, e.g. "arrl") the sessions this app creates are for. Null
+    /// copies whatever the team's newest session is. When set, a session is copied from the team's
+    /// newest session <i>for that VEC</i>, so its fee, seats and texts come with it; if the team has
+    /// never run one, nothing is created until it has. See <c>docs/booking.md</c>.
+    /// </summary>
+    public string? DefaultSessionVecCode { get; set; }
+
     // Zoom credentials — nullable. Unlike ExamTools/Square/Email, this team's own separate Zoom
     // subscription/S2S OAuth app (confirmed with the user — not shared across teams).
     public string? ZoomAccountId { get; set; }

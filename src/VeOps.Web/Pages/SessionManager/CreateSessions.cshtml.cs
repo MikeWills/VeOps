@@ -33,13 +33,17 @@ public class CreateSessionsModel(
     public string TimeZoneId { get; private set; } = "America/New_York";
     public bool ExamToolsConfigured { get; private set; }
 
+    /// <summary>The VECs that carry an ExamTools code, and the team's default among them (null: copy the newest session).</summary>
+    public IReadOnlyList<(string Code, string Name)> VecOptions { get; private set; } = [];
+    public string? DefaultVecCode { get; private set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         await LoadAsync();
         return Page();
     }
 
-    public async Task<IActionResult> OnPostCreateOneAsync(string? date, string? startTime, int durationMinutes)
+    public async Task<IActionResult> OnPostCreateOneAsync(string? date, string? startTime, int durationMinutes, string? vecCode)
     {
         var auth = await AuthorizeAsync();
         if (auth is null) return Forbid();
@@ -52,7 +56,7 @@ public class CreateSessionsModel(
             return RedirectToPage(new { teamId = team.Id });
         }
 
-        var outcome = await singleSession.CreateAsync(team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted);
+        var outcome = await singleSession.CreateAsync(team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted, vecCode);
         if (outcome == SingleSessionOutcome.Created)
         {
             TempData["StatusMessage"] = "Session created in ExamTools. It shows up in the Sessions list on the next refresh, about every 5 minutes.";
@@ -67,6 +71,8 @@ public class CreateSessionsModel(
                 SingleSessionOutcome.InvalidTime => "That time doesn't exist on that date because the clocks change. Pick another time.",
                 SingleSessionOutcome.InThePast => "That time has already passed.",
                 SingleSessionOutcome.AlreadyThere => "ExamTools already has a session at that time, so nothing was made.",
+                SingleSessionOutcome.NoSessionForVec =>
+                    "Your team hasn't run a session for that VEC yet, so there's nothing of theirs to copy. Make one in ExamTools by hand once, then try again.",
                 SingleSessionOutcome.NothingToCopy =>
                     "There's no online session to copy yet. Make one session in ExamTools by hand once, then try again.",
                 _ => "ExamTools didn't accept that. Nothing was made. Try again in a minute."
@@ -154,6 +160,9 @@ public class CreateSessionsModel(
 
         var team = await dbContext.Teams.AsNoTracking().SingleAsync(t => t.Id == teamId, HttpContext.RequestAborted);
         ExamToolsConfigured = team.IsExamToolsConfigured;
+        DefaultVecCode = team.DefaultSessionVecCode;
+        VecOptions = await dbContext.Vecs.AsNoTracking().Where(v => v.ExamToolsCode != null).OrderBy(v => v.Name)
+            .Select(v => new ValueTuple<string, string>(v.ExamToolsCode!, v.Name)).ToListAsync(HttpContext.RequestAborted);
         Rules = await ruleService.ListAsync(teamId, HttpContext.RequestAborted);
         TimeZoneId = await dbContext.TeamBookingSettings.AsNoTracking()
             .Where(s => s.TeamId == teamId).Select(s => s.TimeZoneId)

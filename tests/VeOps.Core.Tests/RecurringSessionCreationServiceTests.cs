@@ -444,4 +444,34 @@ public class RecurringSessionCreationServiceTests
         Assert.Null(audit.UserId);
         Assert.Contains("2026-12-15", audit.Details);
     }
+
+    [Fact]
+    public async Task ATeamsDefaultVec_PicksWhichSessionIsCopied()
+    {
+        var setup = await CreateAsync();
+        await AddRuleAsync(setup, daysAhead: 30);
+        setup.ExamTools.Sessions.Add(ListedSession("s-arrl", "def-arrl", new DateTime(2026, 11, 1, 2, 30, 0, DateTimeKind.Utc)));
+        var arrl = Definition();
+        arrl["_id"] = "def-arrl";
+        arrl["vec"] = "arrl";
+        setup.ExamTools.Definitions["def-arrl"] = arrl;
+        setup.Team.DefaultSessionVecCode = "arrl";
+
+        await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Equal("arrl", Assert.Single(setup.ExamTools.Created)["vec"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ADefaultVecNoSessionHas_CreatesNothing()
+    {
+        var setup = await CreateAsync();
+        await AddRuleAsync(setup, daysAhead: 30);
+        setup.Team.DefaultSessionVecCode = "arrl";
+
+        var result = await setup.Service.RunAsync(setup.Team, CancellationToken.None);
+
+        Assert.Empty(setup.ExamTools.Created);
+        Assert.Equal(1, result.Failed);
+    }
 }

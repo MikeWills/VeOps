@@ -447,3 +447,20 @@ time), a past time, a time inside a clock change's skipped hour, and a length ou
 Each one is audited as `SessionCreatedByHand`. A failed create is reported and the person tries again;
 the already-there check stops a duplicate.
 
+### Choosing the VEC
+
+Mike: *"how do I pick which VEC I'm using? I'd like to default it. When creating a new session on ET."*
+`Team.DefaultSessionVecCode` (Team Settings, "Default VEC") holds an ExamTools `vec` code, validated
+against the VECs table. Every creation path (booked, recurring, one-off) then copies the newest session
+**for that VEC** rather than the newest session, so the fee, seats and texts that go with a VEC come
+along instead of being mixed with another's. The one-off form on Create sessions has its own VEC picker,
+preselected to the team default, which wins for that session.
+
+**What it costs:** a team that has never run a session for a VEC has nothing of that VEC's to copy, so
+nothing is created for it (a note on a booking, a "failed" count on a recurring pass, a message on the
+form) until someone makes one in ExamTools by hand. Reads back at most 8 recent definitions. Left unset,
+behavior is unchanged.
+
+**Rollback:** migration `TeamDefaultSessionVec` only adds a nullable column to `Teams`. A code rollback
+leaves it harmlessly in place; the pre-deploy snapshot is the data path back.
+

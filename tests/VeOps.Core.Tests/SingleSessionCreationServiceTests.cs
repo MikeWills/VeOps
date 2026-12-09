@@ -192,4 +192,55 @@ public class SingleSessionCreationServiceTests
 
         Assert.Equal(SingleSessionOutcome.InvalidTime, result);
     }
+
+    private static void AddDefinition(FakeExamTools examTools, string id, string vec, DateTime listedStart)
+    {
+        examTools.Sessions.Add(new ExamToolsSession
+        {
+            Id = "s-" + id, Date = listedStart, State = "pend",
+            SessionDef = new ExamToolsSessionDef { Id = id, Summary = "Testing" }
+        });
+        examTools.Definitions[id] = new JsonObject
+        {
+            ["_id"] = id, ["vec"] = vec, ["summary"] = "Testing", ["duration"] = 3600, ["online_session"] = true,
+            ["test_fee"] = vec == "arrl" ? 15 : 5, ["start_date"] = listedStart.ToString("O")
+        };
+    }
+
+    [Fact]
+    public async Task AChosenVec_CopiesTheNewestSessionWithThatVec_NotJustTheNewest()
+    {
+        var s = await CreateAsync();            // newest listed session is "cavec"
+        AddDefinition(s.ExamTools, "def-arrl", "arrl", new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)); // older
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None, vecCode: "arrl");
+
+        Assert.Equal(SingleSessionOutcome.Created, result);
+        var body = Assert.Single(s.ExamTools.Created);
+        Assert.Equal("arrl", body["vec"]!.GetValue<string>());
+        Assert.Equal(15, body["test_fee"]!.GetValue<int>()); // the fee comes with that VEC's session, not the newest's
+    }
+
+    [Fact]
+    public async Task AChosenVecNoSessionHas_CreatesNothing_AndSaysSo()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None, vecCode: "arrl");
+
+        Assert.Equal(SingleSessionOutcome.NoSessionForVec, result);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task WithNoVecChosen_TheTeamsDefaultVecIsUsed()
+    {
+        var s = await CreateAsync();
+        AddDefinition(s.ExamTools, "def-arrl", "arrl", new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc));
+        s.Team.DefaultSessionVecCode = "arrl";
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None);
+
+        Assert.Equal("arrl", Assert.Single(s.ExamTools.Created)["vec"]!.GetValue<string>());
+    }
 }

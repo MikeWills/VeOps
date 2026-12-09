@@ -82,6 +82,7 @@
     // Grouped nav dropdowns — whether the trigger itself should show as "active" because the
     // current page is one of its children (the individual links inside still get their own
     // .active state too, same as before).
+    var sessionsGroupActive = activeNav is "Sessions" or "Availability" or "CreateSessions";
     var applicantsGroupActive = activeNav is "ApplicantStatus" or "RenewalMonitor";
     @* Reports split out of the VEs group 2026-08-15: those three answer "how are we doing", while
        what is left under VEs is roster maintenance. Keep each list in step with the group's own
@@ -130,19 +131,39 @@
                could land on a list showing 1, and the honest number looked like the broken one.
                applied=true is the page's own marker that the query string, not the saved cookie,
                decides the filters. *@
-            <a asp-page="/SessionManager/Index" class="@(activeNav == "Sessions" ? "active" : "")"
-               asp-route-applied="@(badges.SessionsPendingVecSubmission > 0 ? "true" : null)"
-               asp-route-status="@(badges.SessionsPendingVecSubmission > 0 ? "PendingVecSubmission" : null)"
-               asp-route-dateRange="@(badges.SessionsPendingVecSubmission > 0 ? "" : null)"
-               title="@(badges.SessionsPendingVecSubmission > 0 ? $"{badges.SessionsPendingVecSubmission} session(s) pending VEC submission — click to see them" : null)">
-                Sessions
-                @if (badges.SessionsPendingVecSubmission > 0)
-                {
-                    <span class="nav-badge">@badges.SessionsPendingVecSubmission</span>
-                }
-            </a>
-            @* Every role, TeamLeads included (#580) — the page is [Authorize(Roles = AllRoles)]. *@
-            <a asp-page="/SessionManager/Availability" class="@(activeNav == "Availability" ? "active" : "")">Availability</a>
+            @* Sessions is a dropdown now (Mike, 2026-12-08), so the first item is the list itself.
+               The badge sits on the trigger, as Applicants' does, since a badge inside a closed menu is
+               invisible. Availability and Create sessions are open to every role, TeamLeads included
+               (#580) — each page is [Authorize(Roles = AllRoles)]. *@
+            <div class="nav-group">
+                <button type="button" class="kebab @(sessionsGroupActive ? "active" : "")"
+                        title="@(badges.SessionsPendingVecSubmission > 0 ? $"{badges.SessionsPendingVecSubmission} session(s) pending VEC submission" : null)">
+                    Sessions
+                    @if (badges.SessionsPendingVecSubmission > 0)
+                    {
+                        <span class="nav-badge">@badges.SessionsPendingVecSubmission</span>
+                    }
+                    <i class="bi bi-caret-down-fill" aria-hidden="true"></i>
+                </button>
+                <div class="menu">
+                    @* When the badge is showing, this link carries the filter that reproduces it: the
+                       status, and an explicit "any time" date range (#423), so the number and the list
+                       agree. applied=true is the page's own marker that the query string, not the saved
+                       cookie, decides the filters. *@
+                    <a class="item @(activeNav == "Sessions" ? "active" : "")" asp-page="/SessionManager/Index"
+                       asp-route-applied="@(badges.SessionsPendingVecSubmission > 0 ? "true" : null)"
+                       asp-route-status="@(badges.SessionsPendingVecSubmission > 0 ? "PendingVecSubmission" : null)"
+                       asp-route-dateRange="@(badges.SessionsPendingVecSubmission > 0 ? "" : null)">
+                        All sessions
+                        @if (badges.SessionsPendingVecSubmission > 0)
+                        {
+                            <span class="nav-badge">@badges.SessionsPendingVecSubmission</span>
+                        }
+                    </a>
+                    <a class="item @(activeNav == "Availability" ? "active" : "")" asp-page="/SessionManager/Availability">Availability</a>
+                    <a class="item @(activeNav == "CreateSessions" ? "active" : "")" asp-page="/SessionManager/CreateSessions">Create sessions</a>
+                </div>
+            </div>
             @* Applicants/VEs are deliberately dropdowns even at one item today — they're the homes
                more applicant- and VE-facing pages land in, so the nav doesn't reshuffle later. The
                Applicants badge sits on the trigger since a badge inside a closed menu is invisible. *@

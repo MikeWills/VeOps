@@ -30,33 +30,43 @@ internal static class ExamToolsSessionTemplate
     public static Task<JsonObject?> LoadAsync(
         IExamToolsClient client, ExamToolsCredentials credentials, IReadOnlyList<ExamToolsSession> listed,
         CancellationToken cancellationToken) =>
-        LoadAsync(client, credentials, listed, requireOnline: false, cancellationToken);
+        LoadAsync(client, credentials, listed, requireOnline: false, vecCode: null, cancellationToken);
+
+    public static Task<JsonObject?> LoadAsync(
+        IExamToolsClient client, ExamToolsCredentials credentials, IReadOnlyList<ExamToolsSession> listed,
+        bool requireOnline, CancellationToken cancellationToken) =>
+        LoadAsync(client, credentials, listed, requireOnline, vecCode: null, cancellationToken);
 
     /// <summary>How many recent definitions are read while looking for an online one before giving up.</summary>
     private const int MaxDefinitionsToTry = 8;
 
     /// <summary>
     /// The newest session's definition, or — when <paramref name="requireOnline"/> — the newest
-    /// <i>online</i> one. An online booking must not be created as an in-person session just because
-    /// the team's latest session happened to be one, and guessing the online fields from nothing is
-    /// worse than saying so; so this reads back through recent sessions (newest first, one request
-    /// each, at most <see cref="MaxDefinitionsToTry"/>) and returns null when none is online.
+    /// <i>online</i> one, or — when <paramref name="vecCode"/> is given — the newest one run for that
+    /// VEC. An online booking must not be created as an in-person session just because the team's
+    /// latest session happened to be one, and a session for one VEC must not carry another's fee,
+    /// seats or texts; guessing the fields from nothing is worse than saying so. So this reads back
+    /// through recent sessions (newest first, one request each, at most <see cref="MaxDefinitionsToTry"/>)
+    /// and returns null when none qualifies.
     /// </summary>
     public static async Task<JsonObject?> LoadAsync(
         IExamToolsClient client, ExamToolsCredentials credentials, IReadOnlyList<ExamToolsSession> listed,
-        bool requireOnline, CancellationToken cancellationToken)
+        bool requireOnline, string? vecCode, CancellationToken cancellationToken)
     {
+        vecCode = string.IsNullOrWhiteSpace(vecCode) ? null : vecCode.Trim();
         var definitionIds = listed
             .Where(s => !string.IsNullOrEmpty(s.SessionDef?.Id))
             .OrderByDescending(s => s.Date)
             .Select(s => s.SessionDef!.Id!)
             .Distinct()
-            .Take(requireOnline ? MaxDefinitionsToTry : 1);
+            .Take(requireOnline || vecCode is not null ? MaxDefinitionsToTry : 1);
 
         foreach (var id in definitionIds)
         {
             var definition = await client.GetSessionDefinitionAsync(credentials, id, cancellationToken);
-            if (definition is not null && (!requireOnline || IsOnline(definition)))
+            if (definition is not null
+                && (!requireOnline || IsOnline(definition))
+                && (vecCode is null || IsVec(definition, vecCode)))
             {
                 return definition;
             }
@@ -64,6 +74,11 @@ internal static class ExamToolsSessionTemplate
 
         return null;
     }
+
+    /// <summary>ExamTools' <c>vec</c> field, compared without regard to case.</summary>
+    public static bool IsVec(JsonObject definition, string vecCode) =>
+        definition.TryGetPropertyValue("vec", out var node) && node is JsonValue v
+        && v.TryGetValue<string>(out var code) && string.Equals(code, vecCode, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>ExamTools' <c>online_session</c> flag; a definition that omits it is read as online, the form's default.</summary>
     public static bool IsOnline(JsonObject definition) =>

@@ -22,6 +22,9 @@ public enum SingleSessionOutcome
 
     /// <summary>The team has no online session to copy; create one in ExamTools once.</summary>
     NothingToCopy,
+
+    /// <summary>The team has never run a session for the chosen VEC, so there is nothing of that VEC's to copy.</summary>
+    NoSessionForVec,
     Failed
 }
 
@@ -41,7 +44,8 @@ public class SingleSessionCreationService(
     ILogger<SingleSessionCreationService> logger)
 {
     public async Task<SingleSessionOutcome> CreateAsync(
-        Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken)
+        Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken,
+        string? vecCode = null)
     {
         if (!team.IsExamToolsConfigured)
         {
@@ -90,11 +94,13 @@ public class SingleSessionCreationService(
                 return SingleSessionOutcome.AlreadyThere;
             }
 
+            // A VEC chosen on the form wins over the team's default; neither means "like the newest".
+            var vec = string.IsNullOrWhiteSpace(vecCode) ? team.DefaultSessionVecCode : vecCode;
             var template = await ExamToolsSessionTemplate.LoadAsync(
-                examToolsClient, credentials, listed, requireOnline: true, cancellationToken);
+                examToolsClient, credentials, listed, requireOnline: true, vec, cancellationToken);
             if (template is null)
             {
-                return SingleSessionOutcome.NothingToCopy;
+                return string.IsNullOrWhiteSpace(vec) ? SingleSessionOutcome.NothingToCopy : SingleSessionOutcome.NoSessionForVec;
             }
 
             var body = ExamToolsSessionTemplate.BuildBody(template, team, startUtc, durationMinutes * 60);
