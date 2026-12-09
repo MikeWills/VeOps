@@ -1,0 +1,87 @@
+@page
+@using VeOps.Core.Booking
+@using VeOps.Core.Entities
+@model VeOps.Web.Pages.SessionManager.CreateSessionsModel
+@{
+    ViewData["Title"] = "Create sessions";
+    ViewData["ActiveNav"] = "Sessions";
+    Layout = "_AppLayout";
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow">Sessions</p>
+        <h1>Create sessions</h1>
+    </div>
+    <div class="export-links">
+        <a class="btn-secondary btn-sm" asp-page="/SessionManager/Index">Back to sessions</a>
+    </div>
+</div>
+
+@if (Model.AvailableTeams.Count > 1)
+{
+    <form method="get" class="filters" style="margin-bottom:20px;">
+        <partial name="_TeamPicker" model="@(new VeOps.Web.TeamPicker(Model.ResolvedTeamId, Model.AvailableTeams, Model.AvailableTeams.FirstOrDefault(t => t.Id == Model.ResolvedTeamId).Name ?? "Choose a team", IncludeAllTeams: false))" />
+    </form>
+}
+
+@if (Model.ResolvedTeamId is not { } teamId)
+{
+    <p>You are not on a team yet, so there is nothing to create.</p>
+}
+else if (!Model.ExamToolsConfigured)
+{
+    <p>This team isn't connected to ExamTools yet, so sessions can't be created here.</p>
+}
+else
+{
+    <div class="ve-panel">
+        <h2>One session</h2>
+        <p class="session-sub">
+            Creates an online session in ExamTools, copied from your team's newest online session (title, fee, VEC, seats,
+            and the team's standard texts). Anyone on the team can do this. Times are @Model.TimeZoneId.
+        </p>
+        <form method="post" asp-page-handler="CreateOne">
+            <input type="hidden" name="teamId" value="@teamId" />
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                <div class="field" style="max-width:170px;"><label for="date">Date</label><input id="date" name="date" type="date" required /></div>
+                <div class="field" style="max-width:130px;"><label for="startTime">Starts at</label><input id="startTime" name="startTime" type="time" required /></div>
+                <div class="field" style="max-width:120px;"><label for="durationMinutes">Length (min)</label><input id="durationMinutes" name="durationMinutes" type="number" min="@RecurringRuleInput.MinDurationMinutes" max="@RecurringRuleInput.MaxDurationMinutes" value="90" required /></div>
+                <button type="submit" class="btn-primary btn-sm">Create session</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="ve-panel">
+        <h2>Recurring sessions</h2>
+        <p class="session-sub">
+            Creates each coming session in ExamTools for you, about every 5 minutes, by copying your team's newest session
+            with the schedule's date, time and length. A date is made once: changing or removing a schedule never changes a
+            session that already exists, and a session you delete in ExamTools stays deleted. Times are @Model.TimeZoneId.
+        </p>
+        @foreach (var rule in Model.Rules)
+        {
+            <p class="session-sub" style="margin:14px 0 0;"><b>@RecurringSessionRuleService.Describe(rule.Ordinal, rule.Weekday, rule.StartMinuteOfDay)</b> &middot; @(rule.Enabled ? "on" : "off")</p>
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:4px;">
+                <form method="post" asp-page-handler="SaveRule" style="display:contents;">
+                    <input type="hidden" name="teamId" value="@teamId" />
+                    <input type="hidden" name="ruleId" value="@rule.Id" />
+                    @await Html.PartialAsync("~/Pages/Admin/_RecurringRuleFields.cshtml", rule)
+                    <button type="submit" class="btn-secondary btn-sm">Save</button>
+                </form>
+                <form method="post" asp-page-handler="DeleteRule" style="display:contents;">
+                    <input type="hidden" name="teamId" value="@teamId" />
+                    <input type="hidden" name="ruleId" value="@rule.Id" />
+                    <button type="submit" class="icon-action" title="Remove this schedule" aria-label="Remove this schedule"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                </form>
+            </div>
+        }
+        <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:12px;">
+            <form method="post" asp-page-handler="SaveRule" style="display:contents;">
+                <input type="hidden" name="teamId" value="@teamId" />
+                @await Html.PartialAsync("~/Pages/Admin/_RecurringRuleFields.cshtml", new RecurringSessionRule())
+                <button type="submit" class="btn-primary btn-sm">Add schedule</button>
+            </form>
+        </div>
+    </div>
+}
