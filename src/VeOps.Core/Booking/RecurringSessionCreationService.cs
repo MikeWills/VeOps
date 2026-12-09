@@ -122,7 +122,8 @@ public class RecurringSessionCreationService(
 
             try
             {
-                template ??= await ExamToolsSessionTemplate.LoadAsync(examToolsClient, credentials, listed, cancellationToken);
+                template ??= await ExamToolsSessionTemplate.LoadAsync(
+                    examToolsClient, credentials, listed, requireOnline: false, team.DefaultSessionVecCode, cancellationToken);
                 if (template is null)
                 {
                     logger.LogWarning(

@@ -251,6 +251,43 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
         return TeamActionResult.Success;
     }
 
+    /// <summary>
+    /// Sets which VEC the sessions this app creates are for, or clears it (blank) to copy the team's
+    /// newest session whatever its VEC. Stored as the VEC's ExamTools code, and only a code on the VECs
+    /// table is accepted: that is what ExamTools' own <c>vec</c> field holds, so a typo here would
+    /// otherwise make every created session look for a definition that cannot exist.
+    /// </summary>
+    public async Task<TeamActionResult> UpdateDefaultSessionVecAsync(
+        int teamId, string? vecCode, int userId, CancellationToken cancellationToken)
+    {
+        var team = await dbContext.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancellationToken);
+        if (team is null)
+        {
+            return TeamActionResult.NotFound;
+        }
+
+        string? code = null;
+        if (!string.IsNullOrWhiteSpace(vecCode))
+        {
+            var wanted = vecCode.Trim().ToLowerInvariant();
+            code = await dbContext.Vecs
+                .Where(v => v.ExamToolsCode != null && v.ExamToolsCode.ToLower() == wanted)
+                .Select(v => v.ExamToolsCode)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (code is null)
+            {
+                return TeamActionResult.InvalidVec;
+            }
+        }
+
+        team.DefaultSessionVecCode = code;
+        dbContext.AddAuditLog(userId, "TeamDefaultSessionVecUpdated", nameof(Team), teamId,
+            $"Default VEC for created sessions: {code ?? "(same as the newest session)"}.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: teamId);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TeamActionResult.Success;
+    }
+
     private static string? NormalizeSessionText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -819,7 +856,10 @@ public enum TeamActionResult
     InvalidBookingSettings,
 
     /// <summary>A session text (public notes or applicant notes) was longer than the allowed length (#580).</summary>
-    InvalidSessionText
+    InvalidSessionText,
+
+    /// <summary>The chosen default VEC is not one of the VECs this app knows by an ExamTools code.</summary>
+    InvalidVec
 }
 
 /// <summary>A team's booking rules as one value, for the settings screen to read and write (#580).</summary>

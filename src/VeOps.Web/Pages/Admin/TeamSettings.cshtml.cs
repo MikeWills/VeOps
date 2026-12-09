@@ -58,6 +58,9 @@ public class TeamSettingsModel(
     /// <summary>The team's booking rules (#580) — defaults when it has never saved any.</summary>
     public BookingSettingsInput? BookingSettings { get; private set; }
 
+    /// <summary>The VECs that carry an ExamTools code, for the default-VEC picker.</summary>
+    public IReadOnlyList<(string Code, string Name)> VecOptions { get; private set; } = [];
+
     /// <summary>The team's recurring-session schedules (#580, Phase 3).</summary>
     public IReadOnlyList<RecurringSessionRule> RecurringRules { get; private set; } = [];
 
@@ -106,6 +109,8 @@ public class TeamSettingsModel(
         EmailSettings = await dbContext.EmailSettings.FirstOrDefaultAsync(e => e.TeamId == Team.Id);
         BookingSettings = await teamSettingsService.GetBookingSettingsAsync(Team.Id, HttpContext.RequestAborted);
         RecurringRules = await recurringRuleService.ListAsync(Team.Id, HttpContext.RequestAborted);
+        VecOptions = await dbContext.Vecs.AsNoTracking().Where(v => v.ExamToolsCode != null).OrderBy(v => v.Name)
+            .Select(v => new ValueTuple<string, string>(v.ExamToolsCode!, v.Name)).ToListAsync(HttpContext.RequestAborted);
         SavedLocations = await dbContext.TeamLocations.AsNoTracking().Where(l => l.TeamId == Team.Id).OrderBy(l => l.Name).ToListAsync();
         if (FindLocations)
         {
@@ -192,6 +197,17 @@ public class TeamSettingsModel(
         SetStatus(result, integrationOverridesEnabled
             ? "Integration switches updated."
             : "Integration overrides turned off — this team is fully live again.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
+    public async Task<IActionResult> OnPostUpdateDefaultVecAsync(string? vecCode)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateDefaultSessionVecAsync(
+            auth.Value.Team.Id, vecCode, auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "Default VEC saved.");
         return RedirectToPage(new { teamId = auth.Value.Team.Id });
     }
 
@@ -487,6 +503,8 @@ public class TeamSettingsModel(
 
             TeamActionResult.InvalidSessionText =>
                 $"A session text can be at most {TeamSettingsService.MaxSessionTextLength:N0} characters.",
+
+            TeamActionResult.InvalidVec => "That isn't one of the VECs this app knows. Pick one from the list.",
 
             TeamActionResult.NameRequired => "Enter a team name.",
             TeamActionResult.DuplicateName => "Another team already has that name.",

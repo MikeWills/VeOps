@@ -39,7 +39,7 @@ else
         <h2>One session</h2>
         <p class="session-sub">
             Creates an online session in ExamTools, copied from your team's newest online session (title, fee, VEC, seats,
-            and the team's standard texts). Anyone on the team can do this. Times are @Model.TimeZoneId.
+            and the team's standard texts) for the VEC you pick. The team's default VEC is set in Team Settings and is used here, and for booked and recurring sessions. Anyone on the team can do this. Times are @Model.TimeZoneId.
         </p>
         <form method="post" asp-page-handler="CreateOne">
             <input type="hidden" name="teamId" value="@teamId" />
@@ -47,6 +47,16 @@ else
                 <div class="field" style="max-width:170px;"><label for="date">Date</label><input id="date" name="date" type="date" required /></div>
                 <div class="field" style="max-width:130px;"><label for="startTime">Starts at</label><input id="startTime" name="startTime" type="time" required /></div>
                 <div class="field" style="max-width:120px;"><label for="durationMinutes">Length (min)</label><input id="durationMinutes" name="durationMinutes" type="number" min="@RecurringRuleInput.MinDurationMinutes" max="@RecurringRuleInput.MaxDurationMinutes" value="90" required /></div>
+                <div class="field" style="max-width:220px;">
+                    <label for="vecCode">VEC</label>
+                    <select id="vecCode" name="vecCode">
+                        <option value="" selected="@string.IsNullOrEmpty(Model.DefaultVecCode)">Same as the newest session</option>
+                        @foreach (var vec in Model.VecOptions)
+                        {
+                            <option value="@vec.Code" selected="@string.Equals(vec.Code, Model.DefaultVecCode, StringComparison.OrdinalIgnoreCase)">@vec.Name</option>
+                        }
+                    </select>
+                </div>
                 <button type="submit" class="btn-primary btn-sm">Create session</button>
             </div>
         </form>

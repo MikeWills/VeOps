@@ -1447,6 +1447,10 @@ namespace VeOps.Core.Migrations
                     b.Property<DateTime?>("DeactivatedUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DefaultSessionVecCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("DiscordEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")

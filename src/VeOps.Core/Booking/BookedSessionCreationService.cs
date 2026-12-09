@@ -139,7 +139,8 @@ public class BookedSessionCreationService(
                 {
                     if (!newestLoaded)
                     {
-                        newestTemplate = await ExamToolsSessionTemplate.LoadAsync(examToolsClient, credentials, listed, cancellationToken);
+                        newestTemplate = await ExamToolsSessionTemplate.LoadAsync(
+                            examToolsClient, credentials, listed, requireOnline: false, team.DefaultSessionVecCode, cancellationToken);
                         newestLoaded = true;
                     }
 
@@ -150,7 +151,7 @@ public class BookedSessionCreationService(
                     if (!onlineLoaded)
                     {
                         onlineTemplate = await ExamToolsSessionTemplate.LoadAsync(
-                            examToolsClient, credentials, listed, requireOnline: true, cancellationToken);
+                            examToolsClient, credentials, listed, requireOnline: true, team.DefaultSessionVecCode, cancellationToken);
                         onlineLoaded = true;
                     }
 
@@ -159,7 +160,7 @@ public class BookedSessionCreationService(
                     {
                         // The team has sessions, just none online: say so rather than create it in person.
                         refused++;
-                        await NoteAsync(slot, NoOnlineTemplateNote, cancellationToken);
+                        await NoteAsync(slot, string.IsNullOrWhiteSpace(team.DefaultSessionVecCode) ? NoOnlineTemplateNote : NoVecTemplateNote, cancellationToken);
                         continue;
                     }
                 }
@@ -198,6 +199,9 @@ public class BookedSessionCreationService(
 
     private const string NoOnlineTemplateNote =
         "ExamTools has no online session to copy for this online booking. Create one online session there once and it will go through.";
+
+    private const string NoVecTemplateNote =
+        "ExamTools has no online session for this team's chosen VEC to copy. Create one online session for that VEC there once and it will go through.";
 
     private static string MissingCallSignNote(Entities.User lead)
     {

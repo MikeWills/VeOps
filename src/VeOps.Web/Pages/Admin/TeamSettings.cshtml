@@ -241,6 +241,25 @@ else
             <button type="submit" class="btn-primary btn-sm" style="margin-top:8px;">Save</button>
         </form>
 
+        <div class="section-head" style="margin-top:28px;"><h2>Default VEC</h2></div>
+        <form method="post" asp-page-handler="UpdateDefaultVec">
+            <input type="hidden" name="TeamId" value="@Model.TeamId" />
+            <p class="session-sub">Which VEC the sessions this app creates are for, including booked and recurring ones. Each is copied from your newest session <b>for that VEC</b>, so its fee, seats and texts come with it. If your team has never run one for that VEC, make one in ExamTools by hand first; until then nothing is created. Left on "Same as the newest session", it copies whatever your newest session is.</p>
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                <div class="field" style="max-width:260px;">
+                    <label for="vecCode">VEC</label>
+                    <select id="vecCode" name="vecCode">
+                        <option value="">Same as the newest session</option>
+                        @foreach (var vec in Model.VecOptions)
+                        {
+                            <option value="@vec.Code" selected="@string.Equals(vec.Code, Model.Team.DefaultSessionVecCode, StringComparison.OrdinalIgnoreCase)">@vec.Name</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn-primary btn-sm">Save</button>
+            </div>
+        </form>
+
         <div class="section-head" style="margin-top:28px;"><h2>Session text</h2></div>
         <form method="post" asp-page-handler="UpdateSessionText">
             <input type="hidden" name="TeamId" value="@Model.TeamId" />
