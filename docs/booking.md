@@ -430,3 +430,20 @@ session, so the lead call sign, title, VEC and fee are that session's (a team wh
 sessions at ARRL's fee) and a team with no session at all has nothing to copy, so creates nothing until one exists.
 Online sessions only (in-person via a saved location, #575, is still not built). A booking approved at a schedule's
 start shares the schedule's session rather than getting a second one (Phase 2 adopts what is there).
+
+## Where sessions are made from (2026-12-08)
+
+Mike, after the booking stack shipped: *"I have to go all over the place to find this stuff."* The
+Sessions page now has two buttons, **Add open times** (the Availability page) and **Create sessions**
+(`SessionManager/CreateSessions`). The second holds a one-session form and the team's recurring
+schedules, the same list Team Settings shows, so either place edits the same rows.
+
+**Open to every role, TeamLeads included** (*"Anyone can create these"*), scoped to the teams the user
+works (`SessionAccessScope.CanView`) like Availability. This widens who can write to the shared
+ExamTools: before, only admins could add a recurring schedule. A one-off session is made by
+`SingleSessionCreationService` through the same copy-the-newest-**online**-session template as the other
+two paths. It refuses a start already in ExamTools (double-click, or two people asking for the same
+time), a past time, a time inside a clock change's skipped hour, and a length outside 5 to 480 minutes.
+Each one is audited as `SessionCreatedByHand`. A failed create is reported and the person tries again;
+the already-there check stops a duplicate.
+

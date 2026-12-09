@@ -12,6 +12,8 @@
         <h1>Sessions</h1>
     </div>
     <div class="export-links">
+        <a class="btn-primary btn-sm" asp-page="/SessionManager/Availability" asp-route-teamId="@Model.TeamId" title="Add the hours a lead can run exams, so candidates can book them">Add open times</a>
+        <a class="btn-primary btn-sm" asp-page="/SessionManager/CreateSessions" asp-route-teamId="@Model.TeamId" title="Create one session in ExamTools, or set up a recurring schedule">Create sessions</a>
         @* The ticked rows' checkboxes live in the table below and point at this form by id (form="arrlPickForm"):
            a form cannot wrap them, because the rows already hold their own action forms and forms do not nest. *@
         <form method="get" id="arrlPickForm" style="display:inline;">

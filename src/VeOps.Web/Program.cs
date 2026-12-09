@@ -157,6 +157,7 @@ builder.Services.AddScoped<VeOps.Core.Booking.BookedSessionCreationService>();
 builder.Services.AddScoped<VeOps.Core.Booking.RecurringSessionCreationService>();
 builder.Services.AddScoped<VeOps.Core.Booking.BookedSessionRemovalService>();
 builder.Services.AddScoped<VeOps.Core.Booking.RecurringSessionRuleService>();
+builder.Services.AddScoped<VeOps.Core.Booking.SingleSessionCreationService>();
 builder.Services.AddScoped<VeOps.Core.Booking.BookingPendingQuery>();
 builder.Services.AddScoped<VeSelfServiceLinkService>();
 builder.Services.AddScoped<VeEmailChangeService>();

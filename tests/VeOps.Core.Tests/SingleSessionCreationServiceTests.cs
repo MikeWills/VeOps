@@ -1,0 +1,195 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using VeOps.Core.Booking;
+using VeOps.Core.Data;
+using VeOps.Core.Entities;
+using VeOps.Core.ExamTools;
+using Xunit;
+
+namespace VeOps.Core.Tests;
+
+/// <summary>
+/// Making one session by hand from the Sessions page's "Create sessions" screen. Same copy-the-newest-session
+/// path as bookings and recurring rules. "Now" is 2026-12-10 12:00 UTC; the team's zone is Eastern, so
+/// 2026-12-15 18:30 local is 23:30 UTC.
+/// </summary>
+public class SingleSessionCreationServiceTests
+{
+    private static readonly DateTime Now = new(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateOnly Dec15 = new(2026, 12, 15);
+    private static readonly TimeOnly SixThirty = new(18, 30);
+    private static readonly DateTime Dec15Utc = new(2026, 12, 15, 23, 30, 0, DateTimeKind.Utc);
+
+    private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utcNow, TimeSpan.Zero);
+    }
+
+    private sealed class FakeExamTools : IExamToolsClient
+    {
+        public List<ExamToolsSession> Sessions { get; } = [];
+        public Dictionary<string, JsonObject> Definitions { get; } = new();
+        public List<JsonObject> Created { get; } = [];
+        public Exception? ThrowOnCreate { get; set; }
+        public Exception? ThrowOnList { get; set; }
+
+        public Task<IReadOnlyList<ExamToolsSession>> GetTeamSessionsAsync(ExamToolsCredentials credentials, CancellationToken cancellationToken)
+        {
+            if (ThrowOnList is not null) throw ThrowOnList;
+            return Task.FromResult<IReadOnlyList<ExamToolsSession>>(Sessions.ToList());
+        }
+
+        public Task<JsonObject?> GetSessionDefinitionAsync(ExamToolsCredentials credentials, string sessionDefinitionId, CancellationToken cancellationToken) =>
+            Task.FromResult(Definitions.TryGetValue(sessionDefinitionId, out var d) ? (JsonObject?)d.DeepClone() : null);
+
+        public Task CreateSessionAsync(ExamToolsCredentials credentials, JsonObject definition, CancellationToken cancellationToken)
+        {
+            if (ThrowOnCreate is not null) throw ThrowOnCreate;
+            Created.Add((JsonObject)definition.DeepClone());
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ExamToolsSession>> GetTeamClosedSessionsAsync(ExamToolsCredentials credentials, DateOnly startDateUtc, DateOnly endDateInclusiveUtc, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ExamToolsApplicant>> GetSessionApplicantsAsync(ExamToolsCredentials credentials, string examToolsSessionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ExamToolsVe>> GetSessionVeRosterAsync(ExamToolsCredentials credentials, string examToolsSessionId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ExamToolsApplicantDetail?> GetApplicantDetailAsync(ExamToolsCredentials credentials, string examToolsSessionId, string applicantId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<VecArchiveDownload> DownloadVecArchiveAsync(ExamToolsCredentials credentials, string examToolsSessionId, string vecCode, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed record Setup(AppDbContext Db, SingleSessionCreationService Service, FakeExamTools ExamTools, Team Team);
+
+    private static async Task<Setup> CreateAsync(bool configured = true, bool withTemplate = true)
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var team = new Team
+        {
+            Name = "TESTTEAM",
+            CreatedUtc = Now,
+            ExamToolsTeamCode = configured ? "MARC" : null,
+            ExamToolsUsername = configured ? "user" : null,
+            ExamToolsPassword = configured ? "pass" : null,
+            SessionPublicNotes = "# Team public notes"
+        };
+        db.Teams.Add(team);
+        await db.SaveChangesAsync();
+
+        var examTools = new FakeExamTools();
+        if (withTemplate)
+        {
+            examTools.Sessions.Add(new ExamToolsSession
+            {
+                Id = "s-latest", Date = new DateTime(2027, 2, 17, 2, 30, 0, DateTimeKind.Utc), State = "pend",
+                SessionDef = new ExamToolsSessionDef { Id = "def-latest", Summary = "Testing" }
+            });
+            examTools.Definitions["def-latest"] = new JsonObject
+            {
+                ["_id"] = "def-latest", ["team"] = "team-object-id", ["vec"] = "cavec", ["summary"] = "Testing",
+                ["duration"] = 3600, ["online_session"] = true, ["start_date"] = "2027-02-17T02:30:00.000Z",
+                ["created"] = "2026-11-01T00:00:00.000Z", ["owner"] = "owner-id"
+            };
+        }
+
+        var service = new SingleSessionCreationService(
+            db, examTools, Options.Create(new ExamToolsOptions { BaseUrl = "https://examtools.dev" }),
+            new FixedTimeProvider(Now), NullLogger<SingleSessionCreationService>.Instance);
+        return new Setup(db, service, examTools, team);
+    }
+
+    [Fact]
+    public async Task AFutureTime_IsCreated_InTheTeamsZone_WithTheGivenLength_AndAudited()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.Created, result);
+        var body = Assert.Single(s.ExamTools.Created);
+        Assert.Equal("2026-12-15T23:30:00.000Z", body["start_date"]!.GetValue<string>());
+        Assert.Equal(5400, body["duration"]!.GetValue<int>());
+        Assert.Null(body["_id"]);
+        Assert.Null(body["owner"]); // server bookkeeping is not copied
+        var audit = Assert.Single(s.Db.AuditLogs, a => a.Action == "SessionCreatedByHand");
+        Assert.Equal(s.Team.Id, audit.TeamId);
+    }
+
+    [Fact]
+    public async Task ATimeAlreadyInExamTools_IsNotCreatedAgain()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Sessions.Add(new ExamToolsSession { Id = "x", Date = Dec15Utc.AddSeconds(30), State = "pend", SessionDef = new ExamToolsSessionDef { Id = "d2" } });
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.AlreadyThere, result);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task APastTime_IsRefused_WithoutCallingExamTools()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, new DateOnly(2026, 12, 9), SixThirty, 90, 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.InThePast, result);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    [Theory]
+    [InlineData(RecurringRuleInput.MinDurationMinutes - 1)]
+    [InlineData(RecurringRuleInput.MaxDurationMinutes + 1)]
+    public async Task ALengthOutsideTheAllowedRange_IsRefused(int minutes)
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, minutes, 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.InvalidLength, result);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task ATeamWithoutExamTools_IsRefused()
+    {
+        var s = await CreateAsync(configured: false);
+
+        Assert.Equal(SingleSessionOutcome.ExamToolsNotConfigured,
+            await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ATeamWithNoSessionToCopy_IsToldSo()
+    {
+        var s = await CreateAsync(withTemplate: false);
+
+        Assert.Equal(SingleSessionOutcome.NothingToCopy,
+            await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None));
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task AnExamToolsFailure_IsReported_NotThrown_AndNothingIsAudited()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.ThrowOnCreate = new HttpRequestException("boom");
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.Failed, result);
+        Assert.DoesNotContain(s.Db.AuditLogs, a => a.Action == "SessionCreatedByHand");
+    }
+
+    [Fact]
+    public async Task ATimeThatDoesNotExistOnTheClocks_IsRefused()
+    {
+        var s = await CreateAsync();
+
+        // 2027-03-14 02:30 does not exist in Eastern time (clocks jump 02:00 -> 03:00).
+        var result = await s.Service.CreateAsync(s.Team, new DateOnly(2027, 3, 14), new TimeOnly(2, 30), 90, 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.InvalidTime, result);
+    }
+}
