@@ -50,6 +50,9 @@ public class AvailabilityModel(
     public string TimeZoneLabel { get; private set; } = string.Empty;
     public int CurrentUserId { get; private set; }
 
+    /// <summary>Only an admin is asked who the lead is, to enter someone else's hours; everyone else adds their own.</summary>
+    public bool CanChooseLead => User.IsInRole("SystemAdmin") || User.IsInRole("TeamAdmin");
+
     public async Task<IActionResult> OnGetAsync()
     {
         await LoadAsync();
@@ -61,11 +64,12 @@ public class AvailabilityModel(
         var user = await userManager.GetRequiredUserAsync(dbContext, User);
         if (TeamId is not { } teamId || Date is not { } date || StartTime is not { } start || EndTime is not { } end)
         {
-            TempData["ErrorMessage"] = "Choose a lead, a date, and a start and end time.";
+            TempData["ErrorMessage"] = "Choose a date, and a start and end time.";
             return RedirectToPage(new { teamId = TeamId });
         }
 
-        var result = await availability.AddAsync(user, teamId, LeadUserId, date, start, end, HttpContext.RequestAborted, TeamLocationId);
+        var leadUserId = CanChooseLead && LeadUserId != 0 ? LeadUserId : user.Id;
+        var result = await availability.AddAsync(user, teamId, leadUserId, date, start, end, HttpContext.RequestAborted, TeamLocationId);
 
         if (result.Outcome == AvailabilityOutcome.Forbidden)
         {
