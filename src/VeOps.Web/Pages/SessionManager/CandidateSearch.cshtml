@@ -1,0 +1,65 @@
+@page
+@model VeOps.Web.Pages.SessionManager.CandidateSearchModel
+@{
+    ViewData["Title"] = "Find a candidate";
+    ViewData["ActiveNav"] = "CandidateSearch";
+    Layout = "_AppLayout";
+}
+
+<div class="page-head">
+    <div>
+        <p class="eyebrow">Applicants</p>
+        <h1>Find a candidate</h1>
+    </div>
+</div>
+
+<form method="get" class="filters" style="margin-bottom:20px; align-items:flex-end; gap:12px;">
+    <div class="field" style="min-width:280px;">
+        <label for="q">Name, email or FRN</label>
+        <input id="q" name="q" type="search" value="@Model.Q" autofocus />
+    </div>
+    <button type="submit" class="btn-primary btn-sm">Search</button>
+</form>
+
+@if (Model.Searched)
+{
+    <table class="cards">
+        <thead>
+            <tr>
+                <th>Candidate</th>
+                <th>Email</th>
+                <th>FRN</th>
+                @if (Model.ShowTeam)
+                {
+                    <th>Team</th>
+                }
+                <th>Session</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Results.Count == 0)
+            {
+                <tr><td colspan="@(Model.ShowTeam ? 6 : 5)">Nobody matched that. Try part of a name, an email address, or an FRN.</td></tr>
+            }
+            @foreach (var row in Model.Results)
+            {
+                <tr>
+                    <td><a asp-page="./CandidateDetail" asp-route-id="@row.CandidateId">@row.Name</a></td>
+                    <td>@row.Email</td>
+                    <td>@row.Frn</td>
+                    @if (Model.ShowTeam)
+                    {
+                        <td>@row.TeamName</td>
+                    }
+                    <td>@row.SessionDateLine</td>
+                    <td>@row.Status</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (Model.HasMore)
+    {
+        <p class="session-sub">Showing the first @VeOps.Web.Pages.SessionManager.CandidateSearchModel.MaxResults. Add more of the name, email or FRN to narrow it.</p>
+    }
+}

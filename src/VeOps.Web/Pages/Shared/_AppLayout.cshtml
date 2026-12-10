@@ -83,7 +83,7 @@
     // current page is one of its children (the individual links inside still get their own
     // .active state too, same as before).
     var sessionsGroupActive = activeNav is "Sessions" or "Availability" or "CreateSessions";
-    var applicantsGroupActive = activeNav is "ApplicantStatus" or "RenewalMonitor";
+    var applicantsGroupActive = activeNav is "ApplicantStatus" or "RenewalMonitor" or "CandidateSearch";
     @* Reports split out of the VEs group 2026-08-15: those three answer "how are we doing", while
        what is left under VEs is roster maintenance. Keep each list in step with the group's own
        [Authorize] — all six pages are Admins-only, which is why one gate wraps both groups. *@
@@ -188,6 +188,7 @@
                             <span class="nav-badge">@badges.ApplicantsPendingGrant</span>
                         }
                     </a>
+                    <a class="item @(activeNav == "CandidateSearch" ? "active" : "")" asp-page="/SessionManager/CandidateSearch">Find a candidate</a>
                     @* Filed under Applicants because a renewal is, technically, an application —
                        and it keeps every "waiting on FCC" screen in one place. No role gate, matching
                        RenewalMonitor's bare [Authorize]; the two must stay in step. *@
