@@ -75,3 +75,7 @@ session completed (confirmed the felony-disclosure gate skips quietly when SMTP 
 doesn't fail the whole action), delete/no-show with PII clearing, clear reschedule flag, VEC
 submission toggle from both the detail page and the new dashboard page, and the light/dark theme
 toggle.
+
+## Find a candidate (2026-12-10)
+
+Applicants → **Find a candidate** searches part of a name, an email address, or an FRN (digits and dashes both work) across every team the user works, newest session first, 50 at most; a result opens the candidate page. One definition: `CandidateSearch.MatchingSearch`. **Phone number is not searched because no phone number is stored on a candidate** — adding it means ingesting it from ExamTools first. A blank search lists nobody; a purged candidate has nothing left to match.
