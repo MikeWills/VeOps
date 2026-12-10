@@ -254,6 +254,24 @@ public class AvailabilityServiceTests
     }
 
     [Fact]
+    public async Task ListUpcoming_TakesTheCallSignFromTheLeadsLinkedVeRecord()
+    {
+        await using var f = await CreateAsync();
+        var ve = new VolunteerExaminer { Name = "Linked", CallSign = "W0VE" };
+        f.Db.VolunteerExaminers.Add(ve);
+        await f.Db.SaveChangesAsync();
+        var manager = await f.AddUserAsync("mgr", UserRole.SessionManager, f.Team);
+        manager.VolunteerExaminerId = ve.Id;
+        await f.Db.SaveChangesAsync();
+        f.Db.AvailabilityWindows.Add(new AvailabilityWindow { TeamId = f.Team.Id, LeadUserId = manager.Id, Date = Today.AddDays(2), StartTime = Eleven, EndTime = One });
+        await f.Db.SaveChangesAsync();
+
+        var rows = await f.Service.ListUpcomingAsync(f.Team.Id, CancellationToken.None);
+
+        Assert.False(rows.Single().CallSignMissing);
+    }
+
+    [Fact]
     public async Task LeadOptions_AreTheTeamsMembers_NotOtherTeamsAndNotSystemAdmins()
     {
         await using var f = await CreateAsync();
@@ -293,5 +311,25 @@ public class ExamToolsLeadCallsignTests
         Assert.Null(ExamToolsLeadCallsign.Resolve(Make(UserRole.TeamLead, "K0OWN")));
         Assert.Null(ExamToolsLeadCallsign.Resolve(Make(UserRole.TeamLead, "K0OWN", Make(UserRole.SessionManager, null))));
         Assert.Null(ExamToolsLeadCallsign.Resolve(Make(UserRole.SessionManager, "  ")));
+    }
+
+    [Fact]
+    public void TheLinkedVeRecordsCallSign_IsUsed_WhenTheAccountHasNone()
+    {
+        var holder = Make(UserRole.SessionManager, null);
+        holder.VolunteerExaminer = new VolunteerExaminer { Name = "VE", CallSign = "W0VE" };
+        Assert.Equal("W0VE", ExamToolsLeadCallsign.Resolve(holder));
+
+        var manager = Make(UserRole.SessionManager, null);
+        manager.VolunteerExaminer = new VolunteerExaminer { Name = "VE", CallSign = "W0MGR" };
+        Assert.Equal("W0MGR", ExamToolsLeadCallsign.Resolve(Make(UserRole.TeamLead, null, manager)));
+    }
+
+    [Fact]
+    public void TheLinkedVeRecord_WinsOverACallSignTypedOnTheAccount()
+    {
+        var holder = Make(UserRole.SessionManager, "K0OLD");
+        holder.VolunteerExaminer = new VolunteerExaminer { Name = "VE", CallSign = "W0VE" };
+        Assert.Equal("W0VE", ExamToolsLeadCallsign.Resolve(holder));
     }
 }

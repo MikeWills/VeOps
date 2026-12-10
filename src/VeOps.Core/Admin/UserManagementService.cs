@@ -165,30 +165,6 @@ public class UserManagementService(UserManager<User> userManager, AppDbContext d
     }
 
     /// <summary>
-    /// Sets (or clears) the account holder's call sign. Blank input clears rather than storing an
-    /// empty string, so "no call sign" has one representation. Stored upper-invariant to match
-    /// VolunteerExaminer.CallSign's existing convention.
-    /// </summary>
-    public async Task<UserActionResult> SetCallSignAsync(int targetUserId, string? callSign, int actingUserId, CancellationToken cancellationToken)
-    {
-        var user = await userManager.FindByIdAsync(targetUserId.ToString());
-        if (user is null)
-        {
-            return UserActionResult.NotFound;
-        }
-
-        user.CallSign = CallSign.NormalizeFormat(callSign);
-        await userManager.UpdateAsync(user);
-
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        AddAudit(actingUserId, "UserCallSignChanged", user.Id,
-            $"User {user.Id} call sign set to {user.CallSign ?? "(none)"}.", now);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        return UserActionResult.Success;
-    }
-
-    /// <summary>
     /// The VolunteerExaminer rows an acting admin may name, scoped through team membership (#239).
     ///
     /// <para><b>Null means every team, not no teams.</b> That is

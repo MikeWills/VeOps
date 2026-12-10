@@ -209,10 +209,10 @@ public class BookedSessionCreationService(
         {
             return lead.ManagedByUser is null
                 ? $"{lead.Name} leads this time but has no Session Manager, so there is no call sign to give ExamTools. Give {lead.Name} a Session Manager who has one."
-                : $"{lead.ManagedByUser.Name}, the Session Manager {lead.Name} works under, has no call sign, so ExamTools cannot be told who leads. Add a call sign to {lead.ManagedByUser.Name}'s account.";
+                : $"{lead.ManagedByUser.Name}, the Session Manager {lead.Name} works under, has no call sign, so ExamTools cannot be told who leads. Link {lead.ManagedByUser.Name} to their VE record (Admin → Users), or add a call sign to their account.";
         }
 
-        return $"{lead.Name} leads this time but has no call sign, so ExamTools cannot be told who leads. Add a call sign to {lead.Name}'s account.";
+        return $"{lead.Name} leads this time but has no call sign, so ExamTools cannot be told who leads. Link {lead.Name} to their VE record (Admin → Users), or add a call sign to their account.";
     }
 
     /// <summary>The slot's own lead, or — for one approved before leads were recorded — whoever the windows say, saved so it is not re-derived.</summary>
@@ -220,7 +220,7 @@ public class BookedSessionCreationService(
     {
         if (slot.LeadUserId is { } leadId)
         {
-            var named = await dbContext.Users.Include(u => u.ManagedByUser).SingleOrDefaultAsync(u => u.Id == leadId, cancellationToken);
+            var named = await dbContext.Users.Include(u => u.ManagedByUser).ThenInclude(m => m!.VolunteerExaminer).Include(u => u.VolunteerExaminer).SingleOrDefaultAsync(u => u.Id == leadId, cancellationToken);
             if (named is not null)
             {
                 return named;
@@ -237,7 +237,7 @@ public class BookedSessionCreationService(
         slot.LeadUserId = chosen.Id;
         await dbContext.SaveChangesAsync(cancellationToken);
         // AsNoTracking inside the assigner: reload tracked so the call sign and manager are current.
-        return await dbContext.Users.Include(u => u.ManagedByUser).SingleAsync(u => u.Id == chosen.Id, cancellationToken);
+        return await dbContext.Users.Include(u => u.ManagedByUser).ThenInclude(m => m!.VolunteerExaminer).Include(u => u.VolunteerExaminer).SingleAsync(u => u.Id == chosen.Id, cancellationToken);
     }
 
     private async Task NoteAsync(Entities.BookingRequestSlot slot, string note, CancellationToken cancellationToken)

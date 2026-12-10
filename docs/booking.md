@@ -464,3 +464,11 @@ behavior is unchanged.
 **Rollback:** migration `TeamDefaultSessionVec` only adds a nullable column to `Teams`. A code rollback
 leaves it harmlessly in place; the pre-deploy snapshot is the data path back.
 
+## Where the lead call sign comes from (2026-12-10)
+
+`ExamToolsLeadCallsign` reads the lead's **linked VE record** first and falls back to the call sign typed on
+the login (a TeamLead uses their manager's). Mike: it "should just pull from their VE record... otherwise
+it's duplicate information." Admin → Users no longer has a "Set call sign" editor; an admin links a login
+with **Link to VE record…** (a picker scoped to their teams, so it works for a login with no call sign —
+the old suggestion needed one). The create-user form still takes a call sign, as the fallback for a login
+with no VE record. A window shows "No call sign for ExamTools" until the login is linked or has one.

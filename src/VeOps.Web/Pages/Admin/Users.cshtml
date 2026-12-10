@@ -74,7 +74,10 @@ else
                     <td class="row-actions">
                         <button type="button" class="kebab" aria-label="Actions"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
                         <div class="menu">
-                            <button type="button" class="item" data-open-modal="callSignModal-@u.Id">Set call sign</button>
+                            @if (u.LinkedVeName is null)
+                            {
+                                <button type="button" class="item" data-open-modal="linkVeModal-@u.Id">Link to VE record…</button>
+                            }
                             @* Identity, not access — linking says this login and that VE record are
                                one person. It grants nothing; see User.VolunteerExaminerId. *@
                             @if (u.LinkedVeName is null && u.SuggestedVeId is { } suggestedId)
@@ -184,17 +187,23 @@ else
 
     @foreach (var u in Model.Users)
     {
-        <div class="modal-backdrop" id="callSignModal-@u.Id">
+        <div class="modal-backdrop" id="linkVeModal-@u.Id">
             <div class="modal">
-                <h3>Set call sign — @u.Name</h3>
-                <form method="post" asp-page-handler="SetCallSign">
+                <h3>Link to VE record — @u.Name</h3>
+                <form method="post" asp-page-handler="SetVolunteerExaminer">
                     <input type="hidden" name="teamId" value="@Model.TeamId" />
                     <input type="hidden" name="targetUserId" value="@u.Id" />
                     <div class="field">
-                        <label for="callSign-@u.Id">Call sign</label>
-                        <input id="callSign-@u.Id" name="callSign" value="@u.CallSign" placeholder="Optional" />
+                        <label for="linkVe-@u.Id">VE record</label>
+                        <select id="linkVe-@u.Id" name="volunteerExaminerId" required>
+                            <option value="">Choose…</option>
+                            @foreach (var ve in Model.AvailableVes)
+                            {
+                                <option value="@ve.Id">@ve.Label</option>
+                            }
+                        </select>
                     </div>
-                    <p class="session-sub">Stored in upper case. Leave blank to clear it.</p>
+                    <p class="session-sub">Says this login and that VE record are the same person. Their call sign for ExamTools comes from the VE record. Grants no access.</p>
                     <div class="modal-actions">
                         <button type="button" class="btn-secondary btn-sm" data-close-modal>Cancel</button>
                         <button type="submit" class="btn-primary btn-sm">Save</button>
