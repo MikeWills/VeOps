@@ -45,16 +45,25 @@ public class SingleSessionCreationService(
 {
     public async Task<SingleSessionOutcome> CreateAsync(
         Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken,
+        string? vecCode = null) =>
+        (await CreateWithStartAsync(team, date, time, durationMinutes, userId, cancellationToken, vecCode)).Outcome;
+
+    /// <summary>
+    /// <see cref="CreateAsync"/>, also reporting the start (UTC) it asked ExamTools for — null when nothing was made —
+    /// so the caller can pull the session in at once and open it, instead of waiting for the next poll.
+    /// </summary>
+    public async Task<(SingleSessionOutcome Outcome, DateTime? StartUtc)> CreateWithStartAsync(
+        Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken,
         string? vecCode = null)
     {
         if (!team.IsExamToolsConfigured)
         {
-            return SingleSessionOutcome.ExamToolsNotConfigured;
+            return (SingleSessionOutcome.ExamToolsNotConfigured, null);
         }
 
         if (durationMinutes is < RecurringRuleInput.MinDurationMinutes or > RecurringRuleInput.MaxDurationMinutes)
         {
-            return SingleSessionOutcome.InvalidLength;
+            return (SingleSessionOutcome.InvalidLength, null);
         }
 
         var zoneId = await dbContext.TeamBookingSettings.AsNoTracking()
@@ -68,7 +77,7 @@ public class SingleSessionCreationService(
             var local = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified);
             if (zone.IsInvalidTime(local))
             {
-                return SingleSessionOutcome.InvalidTime;
+                return (SingleSessionOutcome.InvalidTime, null);
             }
 
             startUtc = ExamToolsSessionTemplate.Minute(TimeZoneInfo.ConvertTimeToUtc(local, zone));
@@ -76,13 +85,13 @@ public class SingleSessionCreationService(
         catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
         {
             logger.LogWarning(ex, "Creating a session for team {TeamId} failed: time zone {Zone} is unknown", team.Id, zoneId);
-            return SingleSessionOutcome.Failed;
+            return (SingleSessionOutcome.Failed, null);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         if (startUtc <= now)
         {
-            return SingleSessionOutcome.InThePast;
+            return (SingleSessionOutcome.InThePast, null);
         }
 
         var credentials = ExamToolsCredentials.For(team, examToolsOptions.Value.BaseUrl);
@@ -91,7 +100,7 @@ public class SingleSessionCreationService(
             var listed = await examToolsClient.GetTeamSessionsAsync(credentials, cancellationToken);
             if (listed.Any(s => ExamToolsSessionTemplate.Minute(s.Date) == startUtc))
             {
-                return SingleSessionOutcome.AlreadyThere;
+                return (SingleSessionOutcome.AlreadyThere, null);
             }
 
             // A VEC chosen on the form wins over the team's default; neither means "like the newest".
@@ -100,7 +109,7 @@ public class SingleSessionCreationService(
                 examToolsClient, credentials, listed, requireOnline: true, vec, cancellationToken);
             if (template is null)
             {
-                return string.IsNullOrWhiteSpace(vec) ? SingleSessionOutcome.NothingToCopy : SingleSessionOutcome.NoSessionForVec;
+                return (string.IsNullOrWhiteSpace(vec) ? SingleSessionOutcome.NothingToCopy : SingleSessionOutcome.NoSessionForVec, null);
             }
 
             var body = ExamToolsSessionTemplate.BuildBody(template, team, startUtc, durationMinutes * 60);
@@ -109,12 +118,12 @@ public class SingleSessionCreationService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Creating a session by hand failed for team {TeamId}", team.Id);
-            return SingleSessionOutcome.Failed;
+            return (SingleSessionOutcome.Failed, null);
         }
 
         dbContext.AddAuditLog(userId, "SessionCreatedByHand", nameof(Team), team.Id,
             $"Created an ExamTools session starting {startUtc:u}, {durationMinutes} minutes.", now, teamId: team.Id);
         await dbContext.SaveChangesAsync(cancellationToken);
-        return SingleSessionOutcome.Created;
+        return (SingleSessionOutcome.Created, startUtc);
     }
 }
