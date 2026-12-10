@@ -35,6 +35,9 @@ public class UsersModel(AppDbContext dbContext, UserManager<User> userManager, A
     public IReadOnlyList<UserRole> AssignableRoles { get; private set; } = [];
     public IReadOnlyList<(int Id, string Name)> AvailableManagers { get; private set; } = [];
 
+    /// <summary>VE records an admin may link a login to: in their own teams, not merged away, and not already someone's.</summary>
+    public IReadOnlyList<(int Id, string Label)> AvailableVes { get; private set; } = [];
+
     public async Task<IActionResult> OnGetAsync()
     {
         var user = await LoadCurrentUserAsync();
@@ -102,7 +105,25 @@ public class UsersModel(AppDbContext dbContext, UserManager<User> userManager, A
                 SuggestedVeName: suggestion is null ? null : $"{suggestion.CallSign ?? "?"} — {suggestion.Name}"));
         }
 
+
         Users = rows;
+
+        // The picker for "Link to VE record" (2026-12-10). Same team scope SetVolunteerExaminerAsync
+        // enforces (#239; null = every team), so it never offers a record the POST would refuse.
+        var visibleVeTeamIds = adminAccessScope.GetEffectiveTeamIds(user);
+        var veQuery = dbContext.VolunteerExaminers.AsNoTracking()
+            .Where(v => v.MergedIntoVolunteerExaminerId == null
+                && !dbContext.Users.Any(u => u.VolunteerExaminerId == v.Id));
+        if (visibleVeTeamIds is not null)
+        {
+            veQuery = veQuery.Where(v => v.TeamMemberships.Any(m => visibleVeTeamIds.Contains(m.TeamId)));
+        }
+
+        AvailableVes = (await veQuery.Select(v => new { v.Id, v.Name, v.CallSign }).ToListAsync(HttpContext.RequestAborted))
+            .OrderBy(v => v.Name)
+            .Select(v => new ValueTuple<int, string>(v.Id, $"{v.CallSign ?? "?"} — {v.Name}"))
+            .ToList();
+
 
         // A TeamLead has no team of their own — theirs is inherited from whoever manages them
         // (SessionAccessScope.GetEffectiveTeamIds resolves it through ManagedByUser), so this list is
@@ -229,17 +250,6 @@ public class UsersModel(AppDbContext dbContext, UserManager<User> userManager, A
             UserActionResult.VolunteerExaminerAlreadyLinked => "That VE record is already linked to another user.",
             _ => "Could not update the VE link."
         };
-        return RedirectToPage(new { teamId = TeamId });
-    }
-
-    public async Task<IActionResult> OnPostSetCallSignAsync(int targetUserId, string? callSign)
-    {
-        var auth = await AuthorizeManageAsync(targetUserId);
-        if (auth is null) return Forbid();
-
-        var result = await userManagementService.SetCallSignAsync(targetUserId, callSign, auth.Value.ActingUser.Id, CancellationToken.None);
-        TempData[result == UserActionResult.Success ? "StatusMessage" : "ErrorMessage"] =
-            result == UserActionResult.Success ? "Call sign updated." : "Could not update call sign.";
         return RedirectToPage(new { teamId = TeamId });
     }
 
