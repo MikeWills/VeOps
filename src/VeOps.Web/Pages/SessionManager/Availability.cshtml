@@ -29,20 +29,24 @@ else
     <div class="ve-panel">
         <h2>Add hours</h2>
         <p class="session-sub">
-            When a lead can run exams. Anyone on the team can add or remove anyone's hours. Two leads
+            When a lead can run exams. These are your hours unless you are an admin entering someone else's. Two leads
             can cover the same time; candidates see one time either way. Times are @Model.TimeZoneLabel.
         </p>
         <form method="post" asp-page-handler="Add">
             <input type="hidden" name="teamId" value="@teamId" />
+            @if (Model.CanChooseLead)
+            {
             <div class="field">
-                <label for="leadUserId">Lead</label>
-                <select id="leadUserId" name="leadUserId" required>
-                    @foreach (var lead in Model.LeadOptions)
+                <label for="leadUserId">Hours for</label>
+                <select id="leadUserId" name="leadUserId">
+                    <option value="" selected>Me</option>
+                    @foreach (var lead in Model.LeadOptions.Where(l => l.Id != Model.CurrentUserId))
                     {
-                        <option value="@lead.Id" selected="@(lead.Id == Model.CurrentUserId)">@lead.Name</option>
+                        <option value="@lead.Id">@lead.Name</option>
                     }
                 </select>
             </div>
+            }
             @if (Model.LocationOptions.Count > 0)
             {
                 <div class="field">
