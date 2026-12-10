@@ -106,7 +106,7 @@ else
                                 @row.LeadName
                                 @if (row.CallSignMissing)
                                 {
-                                    <span class="mismatch-tag" title="ExamTools needs the Session Manager's call sign to create a session. Add one to the Session Manager's account (or give this lead a manager who has one).">No call sign for ExamTools</span>
+                                    <span class="mismatch-tag" title="ExamTools needs the Session Manager's call sign to create a session. Link the Session Manager's account to their VE record in Admin → Users, or add a call sign to the account (or give this lead a manager who has one).">No call sign for ExamTools</span>
                                 }
                             </td>
                             <td>@(row.LocationName is null ? "Online" : "In person: " + row.LocationName)</td>

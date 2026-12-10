@@ -129,7 +129,8 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
     {
         var today = await TodayAsync(teamId, cancellationToken);
         var windows = await dbContext.AvailabilityWindows.AsNoTracking()
-            .Include(w => w.LeadUser).ThenInclude(u => u.ManagedByUser)
+            .Include(w => w.LeadUser).ThenInclude(u => u.ManagedByUser).ThenInclude(m => m!.VolunteerExaminer)
+            .Include(w => w.LeadUser).ThenInclude(u => u.VolunteerExaminer)
             .Include(w => w.TeamLocation)
             .Where(w => w.TeamId == teamId && w.Date >= today)
             .ToListAsync(cancellationToken);

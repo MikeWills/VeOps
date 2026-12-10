@@ -89,7 +89,8 @@ public class BookingLeadAssigner(AppDbContext dbContext)
         }
 
         return await dbContext.Users.AsNoTracking()
-            .Include(u => u.ManagedByUser)
+            .Include(u => u.ManagedByUser).ThenInclude(m => m!.VolunteerExaminer)
+            .Include(u => u.VolunteerExaminer)
             .SingleAsync(u => u.Id == chosenId, cancellationToken);
     }
 }
