@@ -7,6 +7,7 @@ using VeOps.Core.Authorization;
 using VeOps.Core.Booking;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
+using VeOps.Core.Ingestion;
 
 namespace VeOps.Web.Pages.SessionManager;
 
@@ -22,6 +23,7 @@ public class CreateSessionsModel(
     UserManager<User> userManager,
     SessionAccessScope accessScope,
     SingleSessionCreationService singleSession,
+    ManualCandidateRefreshService manualRefresh,
     RecurringSessionRuleService ruleService) : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -56,10 +58,23 @@ public class CreateSessionsModel(
             return RedirectToPage(new { teamId = team.Id });
         }
 
-        var outcome = await singleSession.CreateAsync(team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted, vecCode);
+        var (outcome, startUtc) = await singleSession.CreateWithStartAsync(team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted, vecCode);
         if (outcome == SingleSessionOutcome.Created)
         {
-            TempData["StatusMessage"] = "Session created in ExamTools. It shows up in the Sessions list on the next refresh, about every 5 minutes.";
+            // Pull it in now, not on the next poll: an on-demand test is made, registered and run within minutes.
+            var refresh = await manualRefresh.RunAsync(team, HttpContext.RequestAborted);
+            var created = startUtc is { } start
+                ? await dbContext.Sessions.AsNoTracking()
+                    .Where(x => x.TeamId == team.Id && x.ScheduledStartUtc >= start && x.ScheduledStartUtc < start.AddMinutes(1))
+                    .Select(x => (int?)x.Id).FirstOrDefaultAsync(HttpContext.RequestAborted)
+                : null;
+            if (created is { } sessionId && refresh.FailedSteps == 0)
+            {
+                TempData["StatusMessage"] = "Session created.";
+                return RedirectToPage("/SessionManager/Detail", new { id = sessionId });
+            }
+
+            TempData["StatusMessage"] = "Session created in ExamTools, but it hasn't come over yet. It will show up in the Sessions list on the next refresh, about every 5 minutes.";
         }
         else
         {
