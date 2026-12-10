@@ -116,6 +116,28 @@ public class SingleSessionCreationServiceTests
     }
 
     [Fact]
+    public async Task CreateWithStart_ReportsTheStartItMade_SoTheCallerCanFindTheSession()
+    {
+        var s = await CreateAsync();
+
+        var (outcome, startUtc) = await s.Service.CreateWithStartAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.Created, outcome);
+        Assert.Equal(new DateTime(2026, 12, 15, 23, 30, 0, DateTimeKind.Utc), startUtc);
+    }
+
+    [Fact]
+    public async Task CreateWithStart_ReportsNoStart_WhenNothingWasMade()
+    {
+        var s = await CreateAsync(configured: false);
+
+        var (outcome, startUtc) = await s.Service.CreateWithStartAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None);
+
+        Assert.Equal(SingleSessionOutcome.ExamToolsNotConfigured, outcome);
+        Assert.Null(startUtc);
+    }
+
+    [Fact]
     public async Task ATimeAlreadyInExamTools_IsNotCreatedAgain()
     {
         var s = await CreateAsync();

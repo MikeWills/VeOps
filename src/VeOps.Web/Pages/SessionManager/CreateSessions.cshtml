@@ -39,7 +39,7 @@ else
         <h2>One session</h2>
         <p class="session-sub">
             Creates an online session in ExamTools, copied from your team's newest online session (title, fee, VEC, seats,
-            and the team's standard texts) for the VEC you pick. The team's default VEC is set in Team Settings and is used here, and for booked and recurring sessions. Anyone on the team can do this. Times are @Model.TimeZoneId.
+            and the team's standard texts) for the VEC you pick. The team's default VEC is set in Team Settings and is used here, and for booked and recurring sessions. It is brought into VeOps right away and opens when ready, so you can register candidates at once. Anyone on the team can do this. Times are @Model.TimeZoneId.
         </p>
         <form method="post" asp-page-handler="CreateOne">
             <input type="hidden" name="teamId" value="@teamId" />
