@@ -8,6 +8,22 @@ that window, or immediately if it's phase-numbered work already summarized in "C
 design rationale for any entry still lives in its linked `/docs/*.md` file, not here or in
 CLAUDE.md — this file, like CLAUDE.md's Change Log, is pointers only.
 
+- **The codebase is `VeOps` now, the server still isn't (2026-09-06).** See
+  `docs/veops-rename.md`. Namespaces, the three projects and their assemblies, the solution
+  (`VeOps.slnx`), the design-handoff folder, every doc, and the GitHub repo all moved from
+  `VeSessionManager`/`VE Session Manager` to `VeOps`/`VE Ops` — finishing the display-string-only
+  rename of 2026-08-25, whose Change Log entry this replaces. **Two things deliberately did not
+  move.** (1) Every *server* name is untouched on purpose — `/opt/vesessionmanager`,
+  `/var/lib/vesessionmanager/vesessionmanager.db`, `/var/lib/vesessionmanager-keys`, the
+  `vesessionmanager` service account and group, both systemd unit names, the sudoers allowlist and
+  the two backup scripts — so a lowercase `vesessionmanager` in this repo is a live server path, not
+  a missed replacement. The local dev DB filenames match it for the same reason. (2)
+  `SetApplicationName("VeSessionManager")` in both `Program.cs` files stays; there is a comment
+  there now saying why, and the Known Constraint below says it too. **The one operational
+  consequence:** the published entry points are `VeOps.{Web,Worker}.dll`, so the live units'
+  `ExecStart` must be edited before the next tag deploy or both services fail to start — steps at
+  the top of `docs/runbooks/deploy-a-release.md`.
+
 - **VE tags follow Discord roles now (#519, 2026-09-02).** See `docs/discord-tag-sync.md`. A team's
   Discord roles are read and applied to its `VeTag` assignments: map a tag to a role, and holding the
   role means holding the tag while not holding it means not holding it. **One-directional and
