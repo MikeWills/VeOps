@@ -127,6 +127,14 @@ which is "here's what was built and why, mostly historical.")
 One-line-or-two pointer per feature, newest first — full design rationale lives in the linked
 `/docs/*.md` file, not here. See "Documentation Structure" below for the policy this follows.
 
+- **A series of sessions, made once, and the Create sessions defaults (#603-#621, 2026-12-11).** See
+  `docs/booking.md`'s "A series of sessions, made once" and `docs/examtools-session-fields.md`. Create
+  sessions makes one session or a dated series (no standing job), with VEC, event name and maximum
+  participants, each defaulting from Team Settings, which is now five tabs (`docs/team-settings-tabs.md`).
+  **Unconfirmed against ExamTools:** `summary` as the event name and `max_participants=0` as no limit;
+  test on WX0MIK. **Trap that shipped (#621):** a Python write without `encoding='utf-8'` turned "·" into
+  one invalid byte and the page showed "�"; `NoNulBytesInSourceTests` now fails on any non-UTF-8 file.
+
 - **VE attendance audit: Zoom's list against the roster, after the meeting ends (#576, 2026-10-28).**
   See `docs/ve-attendance-audit.md`. A **Check attendance** button on Session Detail shows who was on
   Zoom beside the VE roster, matched on call sign as a hint, nothing stored. **Zoom Pro cannot do it
@@ -230,22 +238,6 @@ One-line-or-two pointer per feature, newest first — full design rationale live
   is five copies to keep in step. **No screenshots yet**: every admin screen is `[Authorize]`d so
   capture needs Mike signed in first, and `docs/wiki/images/README.md` carries the hard rule that
   they may only ever come from the fake WX0MIK team, this repo and its wiki being public.
-
-- **The codebase is `VeOps` now, the server still isn't (2026-09-06).** See
-  `docs/veops-rename.md`. Namespaces, the three projects and their assemblies, the solution
-  (`VeOps.slnx`), the design-handoff folder, every doc, and the GitHub repo all moved from
-  `VeSessionManager`/`VE Session Manager` to `VeOps`/`VE Ops` — finishing the display-string-only
-  rename of 2026-08-25, whose Change Log entry this replaces. **Two things deliberately did not
-  move.** (1) Every *server* name is untouched on purpose — `/opt/vesessionmanager`,
-  `/var/lib/vesessionmanager/vesessionmanager.db`, `/var/lib/vesessionmanager-keys`, the
-  `vesessionmanager` service account and group, both systemd unit names, the sudoers allowlist and
-  the two backup scripts — so a lowercase `vesessionmanager` in this repo is a live server path, not
-  a missed replacement. The local dev DB filenames match it for the same reason. (2)
-  `SetApplicationName("VeSessionManager")` in both `Program.cs` files stays; there is a comment
-  there now saying why, and the Known Constraint below says it too. **The one operational
-  consequence:** the published entry points are `VeOps.{Web,Worker}.dll`, so the live units'
-  `ExecStart` must be edited before the next tag deploy or both services fail to start — steps at
-  the top of `docs/runbooks/deploy-a-release.md`.
 
 
 

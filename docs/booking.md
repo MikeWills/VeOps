@@ -145,6 +145,12 @@ every role. The rules live in `AvailabilityService` (Core), not the page:
 Booking settings and per-level durations are **not** here: they are admin-only team policy and go on
 Team Settings (next).
 
+**The booking link (#619, 2026-12-11).** Mike: *"can you provide a URL for what should be shared out?"* The
+page shows `{App:PublicBaseUrl}/Book/{ExamToolsTeamCode}` under the heading, as a link with the `_CopyButton`
+copy icon. It is the team's public booking page and is built from the same two values the page itself routes
+on, so it cannot drift from the real address. A team with no ExamTools team code has no booking page yet, so
+the panel says so instead of showing a dead link. `AvailabilityBookingLinkTests` pins both cases.
+
 ## Notifications and multi-slot requests (decided / proposed 2026-12-07)
 
 **Who is emailed when a request arrives (decided).** The **lead whose window covers the requested
@@ -423,6 +429,14 @@ the first refusal stops the run and reports how many were made and how many are 
 ones are skipped). Times are wall-clock in `TeamBookingSettings.TimeZoneId` (`RecurrenceCalculator`, pinned by
 test, including the skipped hour on spring-forward morning). The session identifier works as for a single session.
 Audit: `SessionCreatedBySeries`, one per session, with the user who pressed the button.
+
+**What else the series (and the one-session form) can set (#615, #618, 2026-12-11).** The VEC (a picker on both
+forms; the template is the newest online session *for that VEC*), the **Event name** (`summary`, at most 200
+characters) and **Maximum participants** (0 is no limit; ExamTools' reading of 0 is assumed, not confirmed). Each
+has a team default under Team Settings → Sessions (`Team.DefaultEventName`, `Team.DefaultMaxParticipants`), and
+the order is the same for both: the value typed on the form, then the team default, then whatever the copied
+session had. An empty box therefore means "use the default", never "blank it". Field names and what ExamTools
+does with each are in `examtools-session-fields.md`.
 
 **What was traded away:** a session deleted in ExamTools on purpose used to stay deleted, because the rule
 recorded the date. A series has no memory, so running the same range again recreates it. And

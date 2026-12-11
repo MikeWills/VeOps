@@ -15,6 +15,10 @@ Team Settings is split into five tabs: **Connections** (credentials and the mute
 and the youth-rate page), **VEC** (settings that belong to a particular VEC, such as ARRL's) and **Email**.
 Each tab starts with a line saying what is on it.
 
+The **Sessions** tab holds the defaults that **Create sessions** fills in so a Session Manager does not
+retype them: the VEC, the session identifier, the event name and the maximum participants (0 is no limit).
+A box left empty on Create sessions uses the default here.
+
 | Integration | Required? | What breaks without it |
 |---|---|---|
 | **ExamTools** | Yes | Everything. Nothing else has anything to work on. |

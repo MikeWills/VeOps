@@ -29,6 +29,14 @@ Mostly you watch.
 
 What you actually do:
 
+- **Make the sessions ahead of time.** On the Sessions page, **Create sessions** makes one session, or a
+  whole series ("the 3rd Tuesday at 6:30 PM, March 1 through December 31") in one go. Pick the VEC, and
+  fill in the **Event name** and **Maximum participants** if this session differs from your team's
+  defaults (0 means no limit); leave a box empty to use the default. For a series, press **Show the
+  dates** first to see exactly what will be made, then create. Running the same range twice is safe: a
+  session already there is skipped. Nothing keeps creating more later, so do it again next year.
+- **Share the booking link.** The **Availability** page shows your team's public booking link with a copy
+  icon. That is the address to post for candidates.
 - Check the session's detail page a day or two out. Registered count, everyone paid, the Zoom link
   present.
 - **[Invite VEs](Invite-VEs-to-a-session.md)** to the session, or remind the ones already coming —
@@ -59,7 +67,9 @@ This is the part with real work in it.
    ![The filing record: submitted values, the archive that went, and a link to ARRL's confirmation page](images/view-filing.png)
 3. **Applicant Status.** Candidates now wait on the FCC. This screen is the list of everyone still
    waiting on a grant, across all your sessions. The app watches the FCC and moves them along on its
-   own; the screen exists for when somebody asks.
+   own; the screen exists for when somebody asks. The line under the title, **Next FCC check**, says
+   when the app will look at the FCC next (the **Renewal Monitor** has the same for license checks).
+   Times are Eastern, and "in 1 hour" is rounded down.
 
    ![Applicant Status: candidates pending an FCC grant with days waiting, and a Recently issued list showing new call signs](images/applicant-status.png)
 4. **Unmatched Payments.** A payment that arrived without matching a candidate lands here for you to
