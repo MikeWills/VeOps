@@ -14,7 +14,7 @@ public class BookingSettingsPageTests : IClassFixture<WebAppFactory>
     {
         using var client = _factory.CreateClientAs(VeOps.Core.Entities.UserRole.SystemAdmin);
 
-        var body = await client.GetStringAsync($"/Admin/TeamSettings?teamId={_factory.Seeded.TeamId}");
+        var body = await client.GetStringAsync($"/Admin/TeamSettings?teamId={_factory.Seeded.TeamId}&tab=booking");
 
         Assert.Contains("Candidate booking", body);
         Assert.Contains("name=\"leadTimeMinutes\"", body);

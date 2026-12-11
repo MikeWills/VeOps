@@ -119,7 +119,7 @@ else if (preview.Status == ArrlSubmissionPreviewStatus.TeamNotConfigured)
 <p><strong>@preview.TeamName has not set up ARRL submissions yet.</strong></p>
 <p class="session-sub">
     A location, a payment method and an email choice are needed before a form can be filled in.
-    Set them under <a asp-page="/Admin/TeamSettings">Team settings &rarr; ARRL submissions</a>.
+    Set them under <a asp-page="/Admin/TeamSettings" asp-route-tab="vec">Team settings &rarr; VEC &rarr; ARRL submissions</a>.
 </p>
 }
 else if (preview.Status == ArrlSubmissionPreviewStatus.TeamOnTestExamTools)
