@@ -211,6 +211,17 @@ public class TeamSettingsModel(
         return RedirectToPage(new { teamId = auth.Value.Team.Id });
     }
 
+    public async Task<IActionResult> OnPostUpdateDefaultSessionIdentifierAsync(string? sessionIdentifier)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateDefaultSessionIdentifierAsync(
+            auth.Value.Team.Id, sessionIdentifier, auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "Default session identifier saved.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
     public async Task<IActionResult> OnPostUpdateSessionTextAsync(string? publicNotes, string? applicantNotes)
     {
         var auth = await AuthorizeAsync();
@@ -505,6 +516,9 @@ public class TeamSettingsModel(
                 $"A session text can be at most {TeamSettingsService.MaxSessionTextLength:N0} characters.",
 
             TeamActionResult.InvalidVec => "That isn't one of the VECs this app knows. Pick one from the list.",
+
+            TeamActionResult.InvalidSessionIdentifier =>
+                $"A session identifier can be at most {TeamSettingsService.MaxSessionIdentifierLength} characters.",
 
             TeamActionResult.NameRequired => "Enter a team name.",
             TeamActionResult.DuplicateName => "Another team already has that name.",

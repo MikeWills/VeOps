@@ -115,6 +115,53 @@ public class SingleSessionCreationServiceTests
         Assert.Equal(s.Team.Id, audit.TeamId);
     }
 
+    // ExamTools' "Session Identifier" is `extId` on the definition (read from live HRCC sessions 2026-12-10).
+    [Fact]
+    public async Task TheTeamsDefaultIdentifier_IsSent_WhenNoneIsGiven()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultSessionIdentifier = "KM6Z";
+        s.ExamTools.Definitions["def-latest"]["extId"] = "COPIED";
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None);
+
+        Assert.Equal("KM6Z", Assert.Single(s.ExamTools.Created)["extId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AnIdentifierGivenForThisSession_BeatsTheTeamsDefault()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultSessionIdentifier = "KM6Z";
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None, sessionIdentifier: "W9NB");
+
+        Assert.Equal("W9NB", Assert.Single(s.ExamTools.Created)["extId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ABlankIdentifierGivenForThisSession_ClearsIt_EvenWithATeamDefault()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultSessionIdentifier = "KM6Z";
+        s.ExamTools.Definitions["def-latest"]["extId"] = "COPIED";
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None, sessionIdentifier: "  ");
+
+        Assert.Equal("", Assert.Single(s.ExamTools.Created)["extId"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task WithNoDefaultAndNoneGiven_TheCopiedSessionsIdentifierIsKept()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Definitions["def-latest"]["extId"] = "COPIED";
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None);
+
+        Assert.Equal("COPIED", Assert.Single(s.ExamTools.Created)["extId"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task CreateWithStart_ReportsTheStartItMade_SoTheCallerCanFindTheSession()
     {

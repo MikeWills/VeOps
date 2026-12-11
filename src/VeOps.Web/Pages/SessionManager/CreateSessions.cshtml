@@ -1,4 +1,5 @@
 @page
+@using VeOps.Core.Admin
 @using VeOps.Core.Booking
 @using VeOps.Core.Entities
 @model VeOps.Web.Pages.SessionManager.CreateSessionsModel
@@ -47,6 +48,10 @@ else
                 <div class="field" style="max-width:170px;"><label for="date">Date</label><input id="date" name="date" type="date" required /></div>
                 <div class="field" style="max-width:130px;"><label for="startTime">Starts at</label><input id="startTime" name="startTime" type="time" required /></div>
                 <div class="field" style="max-width:120px;"><label for="durationMinutes">Length (min)</label><input id="durationMinutes" name="durationMinutes" type="number" min="@RecurringRuleInput.MinDurationMinutes" max="@RecurringRuleInput.MaxDurationMinutes" value="90" required /></div>
+                <div class="field" style="max-width:200px;">
+                    <label for="sessionIdentifier">Session identifier</label>
+                    <input id="sessionIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@Model.DefaultSessionIdentifier" placeholder="optional" />
+                </div>
                 <div class="field" style="max-width:220px;">
                     <label for="vecCode">VEC</label>
                     <select id="vecCode" name="vecCode">

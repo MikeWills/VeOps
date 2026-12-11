@@ -38,6 +38,13 @@ public class Team
     public string? SessionApplicantNotes { get; set; }
 
     /// <summary>
+    /// What ExamTools' "Session Identifier (optional)" box (<c>extId</c> on the session definition) holds
+    /// on a session this app creates. Teams use it for things like whose session it is. Null keeps
+    /// whatever the copied session had; a person making one session by hand can change it first.
+    /// </summary>
+    public string? DefaultSessionIdentifier { get; set; }
+
+    /// <summary>
     /// The VEC (ExamTools' <c>vec</c> code, e.g. "arrl") the sessions this app creates are for. Null
     /// copies whatever the team's newest session is. When set, a session is copied from the team's
     /// newest session <i>for that VEC</i>, so its fee, seats and texts come with it; if the team has

@@ -45,8 +45,8 @@ public class SingleSessionCreationService(
 {
     public async Task<SingleSessionOutcome> CreateAsync(
         Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken,
-        string? vecCode = null) =>
-        (await CreateWithStartAsync(team, date, time, durationMinutes, userId, cancellationToken, vecCode)).Outcome;
+        string? vecCode = null, string? sessionIdentifier = null) =>
+        (await CreateWithStartAsync(team, date, time, durationMinutes, userId, cancellationToken, vecCode, sessionIdentifier)).Outcome;
 
     /// <summary>
     /// <see cref="CreateAsync"/>, also reporting the start (UTC) it asked ExamTools for — null when nothing was made —
@@ -54,7 +54,7 @@ public class SingleSessionCreationService(
     /// </summary>
     public async Task<(SingleSessionOutcome Outcome, DateTime? StartUtc)> CreateWithStartAsync(
         Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken,
-        string? vecCode = null)
+        string? vecCode = null, string? sessionIdentifier = null)
     {
         if (!team.IsExamToolsConfigured)
         {
@@ -112,7 +112,8 @@ public class SingleSessionCreationService(
                 return (string.IsNullOrWhiteSpace(vec) ? SingleSessionOutcome.NothingToCopy : SingleSessionOutcome.NoSessionForVec, null);
             }
 
-            var body = ExamToolsSessionTemplate.BuildBody(template, team, startUtc, durationMinutes * 60);
+            var body = ExamToolsSessionTemplate.BuildBody(
+                template, team, startUtc, durationMinutes * 60, sessionIdentifier: sessionIdentifier);
             await examToolsClient.CreateSessionAsync(credentials, body, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

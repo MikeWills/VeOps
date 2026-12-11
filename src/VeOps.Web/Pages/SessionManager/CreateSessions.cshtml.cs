@@ -39,13 +39,16 @@ public class CreateSessionsModel(
     public IReadOnlyList<(string Code, string Name)> VecOptions { get; private set; } = [];
     public string? DefaultVecCode { get; private set; }
 
+    /// <summary>The team's default for ExamTools' "Session Identifier", prefilled so it can be changed before the session is made.</summary>
+    public string? DefaultSessionIdentifier { get; private set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         await LoadAsync();
         return Page();
     }
 
-    public async Task<IActionResult> OnPostCreateOneAsync(string? date, string? startTime, int durationMinutes, string? vecCode)
+    public async Task<IActionResult> OnPostCreateOneAsync(string? date, string? startTime, int durationMinutes, string? vecCode, string? sessionIdentifier)
     {
         var auth = await AuthorizeAsync();
         if (auth is null) return Forbid();
@@ -58,7 +61,13 @@ public class CreateSessionsModel(
             return RedirectToPage(new { teamId = team.Id });
         }
 
-        var (outcome, startUtc) = await singleSession.CreateWithStartAsync(team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted, vecCode);
+        // The box starts as the team's default, so what it posts is what was chosen, blank included. Only a
+        // team with no default and an empty box means "not chosen", which keeps the copied session's.
+        var identifier = string.IsNullOrWhiteSpace(sessionIdentifier) && string.IsNullOrWhiteSpace(team.DefaultSessionIdentifier)
+            ? null
+            : sessionIdentifier ?? "";
+        var (outcome, startUtc) = await singleSession.CreateWithStartAsync(
+            team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted, vecCode, identifier);
         if (outcome == SingleSessionOutcome.Created)
         {
             // Pull it in now, not on the next poll: an on-demand test is made, registered and run within minutes.
@@ -176,6 +185,7 @@ public class CreateSessionsModel(
         var team = await dbContext.Teams.AsNoTracking().SingleAsync(t => t.Id == teamId, HttpContext.RequestAborted);
         ExamToolsConfigured = team.IsExamToolsConfigured;
         DefaultVecCode = team.DefaultSessionVecCode;
+        DefaultSessionIdentifier = team.DefaultSessionIdentifier;
         VecOptions = await dbContext.Vecs.AsNoTracking().Where(v => v.ExamToolsCode != null).OrderBy(v => v.Name)
             .Select(v => new ValueTuple<string, string>(v.ExamToolsCode!, v.Name)).ToListAsync(HttpContext.RequestAborted);
         Rules = await ruleService.ListAsync(teamId, HttpContext.RequestAborted);

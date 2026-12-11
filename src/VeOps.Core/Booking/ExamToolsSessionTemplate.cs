@@ -23,7 +23,7 @@ internal static class ExamToolsSessionTemplate
         "prereg_required", "invite_only", "no_pin", "max_participants", "elements", "test_fee", "time_zone",
         "start_date", "city", "state", "zip", "emailRegistrationName", "externalRegistrationLink", "formattedAddr",
         "address", "location", "geoPoint", "cveNotification", "contactEmail", "interval", "description",
-        "notes", "emailText"
+        "notes", "emailText", "extId"
     ];
 
     /// <summary>The newest session's full definition, or null when the team has no session or its definition cannot be read.</summary>
@@ -87,9 +87,13 @@ internal static class ExamToolsSessionTemplate
 
     /// <param name="callSign">The lead's Session Manager's call sign, sent as <c>teamLeadCallsign</c>; null keeps the copied session's (recurring sessions have no lead).</param>
     /// <param name="location">A saved physical location for an in-person session (#575); null leaves the copied session's place alone.</param>
+    /// <param name="sessionIdentifier">
+    /// ExamTools' "Session Identifier" (<c>extId</c>) for this one session. Null means "not chosen": the team's
+    /// default applies, or with none the copied session's is kept. Anything else, blank included, is sent as given.
+    /// </param>
     public static JsonObject BuildBody(
         JsonObject template, Entities.Team team, DateTime startUtc, int durationSeconds,
-        string? callSign = null, Entities.TeamLocation? location = null)
+        string? callSign = null, Entities.TeamLocation? location = null, string? sessionIdentifier = null)
     {
         var body = new JsonObject();
         foreach (var field in FormFields)
@@ -113,6 +117,15 @@ internal static class ExamToolsSessionTemplate
         if (!string.IsNullOrEmpty(team.SessionApplicantNotes))
         {
             body["emailText"] = team.SessionApplicantNotes;
+        }
+
+        if (sessionIdentifier is not null)
+        {
+            body["extId"] = sessionIdentifier.Trim();
+        }
+        else if (!string.IsNullOrWhiteSpace(team.DefaultSessionIdentifier))
+        {
+            body["extId"] = team.DefaultSessionIdentifier.Trim();
         }
 
         if (callSign is not null)

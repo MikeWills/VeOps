@@ -288,6 +288,33 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
         return TeamActionResult.Success;
     }
 
+    /// <summary>
+    /// Sets what ExamTools' "Session Identifier" holds on sessions this app creates, or clears it (blank).
+    /// Stored trimmed. A person making one session by hand can still change it first.
+    /// </summary>
+    public async Task<TeamActionResult> UpdateDefaultSessionIdentifierAsync(
+        int teamId, string? identifier, int userId, CancellationToken cancellationToken)
+    {
+        var team = await dbContext.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancellationToken);
+        if (team is null)
+        {
+            return TeamActionResult.NotFound;
+        }
+
+        var value = string.IsNullOrWhiteSpace(identifier) ? null : identifier.Trim();
+        if ((value?.Length ?? 0) > MaxSessionIdentifierLength)
+        {
+            return TeamActionResult.InvalidSessionIdentifier;
+        }
+
+        team.DefaultSessionIdentifier = value;
+        dbContext.AddAuditLog(userId, "TeamDefaultSessionIdentifierUpdated", nameof(Team), teamId,
+            $"Default session identifier for created sessions: {value ?? "(none)"}.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: teamId);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TeamActionResult.Success;
+    }
+
     private static string? NormalizeSessionText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -434,6 +461,8 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
 
     /// <summary>Each session text is Markdown a person typed; real ones run to a few thousand characters. The cap only stops a runaway paste.</summary>
     public const int MaxSessionTextLength = 20_000;
+
+    public const int MaxSessionIdentifierLength = 100;
 
     /// <summary>
     /// Stores (or, with null <paramref name="content"/>, clears) the team's email logo.
@@ -857,6 +886,7 @@ public enum TeamActionResult
 
     /// <summary>A session text (public notes or applicant notes) was longer than the allowed length (#580).</summary>
     InvalidSessionText,
+    InvalidSessionIdentifier,
 
     /// <summary>The chosen default VEC is not one of the VECs this app knows by an ExamTools code.</summary>
     InvalidVec
