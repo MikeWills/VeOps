@@ -47,7 +47,7 @@ else
             <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
                 <div class="field" style="max-width:170px;"><label for="date">Date</label><input id="date" name="date" type="date" required /></div>
                 <div class="field" style="max-width:130px;"><label for="startTime">Starts at</label><input id="startTime" name="startTime" type="time" required /></div>
-                <div class="field" style="max-width:120px;"><label for="durationMinutes">Length (min)</label><input id="durationMinutes" name="durationMinutes" type="number" min="@RecurringRuleInput.MinDurationMinutes" max="@RecurringRuleInput.MaxDurationMinutes" value="90" required /></div>
+                <div class="field" style="max-width:120px;"><label for="durationMinutes">Length (min)</label><input id="durationMinutes" name="durationMinutes" type="number" min="@SessionSeriesService.MinDurationMinutes" max="@SessionSeriesService.MaxDurationMinutes" value="90" required /></div>
                 <div class="field" style="max-width:200px;">
                     <label for="sessionIdentifier">Session identifier</label>
                     <input id="sessionIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@Model.DefaultSessionIdentifier" placeholder="optional" />
@@ -68,35 +68,85 @@ else
     </div>
 
     <div class="ve-panel">
-        <h2>Recurring sessions</h2>
+        <h2>A series of sessions</h2>
         <p class="session-sub">
-            Creates each coming session in ExamTools for you, about every 5 minutes, by copying your team's newest session
-            with the schedule's date, time and length. A date is made once: changing or removing a schedule never changes a
-            session that already exists, and a session you delete in ExamTools stays deleted. Times are @Model.TimeZoneId.
+            Makes every session of a pattern between two dates, once, and is done. Nothing keeps running afterwards. Each is copied from
+            your team's newest online session, like a single session. A date that already has a session is left alone, and past dates are skipped.
+            A series can cover up to a year. You see the dates first and confirm. Times are @Model.TimeZoneId.
         </p>
-        @foreach (var rule in Model.Rules)
-        {
-            <p class="session-sub" style="margin:14px 0 0;"><b>@RecurringSessionRuleService.Describe(rule.Ordinal, rule.Weekday, rule.StartMinuteOfDay)</b> &middot; @(rule.Enabled ? "on" : "off")</p>
-            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:4px;">
-                <form method="post" asp-page-handler="SaveRule" style="display:contents;">
-                    <input type="hidden" name="teamId" value="@teamId" />
-                    <input type="hidden" name="ruleId" value="@rule.Id" />
-                    @await Html.PartialAsync("~/Pages/Admin/_RecurringRuleFields.cshtml", rule)
-                    <button type="submit" class="btn-secondary btn-sm">Save</button>
-                </form>
-                <form method="post" asp-page-handler="DeleteRule" style="display:contents;">
-                    <input type="hidden" name="teamId" value="@teamId" />
-                    <input type="hidden" name="ruleId" value="@rule.Id" />
-                    <button type="submit" class="icon-action" title="Remove this schedule" aria-label="Remove this schedule"><i class="bi bi-trash" aria-hidden="true"></i></button>
-                </form>
-            </div>
+        @{
+            var form = Model.Posted;
+            var ordinals = new (RecurrenceOrdinal Value, string Label)[]
+            {
+                (RecurrenceOrdinal.First, "1st"), (RecurrenceOrdinal.Second, "2nd"), (RecurrenceOrdinal.Third, "3rd"),
+                (RecurrenceOrdinal.Fourth, "4th"), (RecurrenceOrdinal.Last, "Last")
+            };
+            var days = new[]
+            {
+                DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday,
+                DayOfWeek.Saturday, DayOfWeek.Sunday
+            };
+            var ordinal = form?.Ordinal ?? RecurrenceOrdinal.Third;
+            var weekday = form?.Weekday ?? DayOfWeek.Tuesday;
         }
-        <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:12px;">
-            <form method="post" asp-page-handler="SaveRule" style="display:contents;">
-                <input type="hidden" name="teamId" value="@teamId" />
-                @await Html.PartialAsync("~/Pages/Admin/_RecurringRuleFields.cshtml", new RecurringSessionRule())
-                <button type="submit" class="btn-primary btn-sm">Add schedule</button>
-            </form>
-        </div>
+        <form method="post" asp-page-handler="PreviewSeries">
+            <input type="hidden" name="teamId" value="@teamId" />
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                <div class="field" style="max-width:90px;">
+                    <label for="seriesOrdinal">Which</label>
+                    <select id="seriesOrdinal" name="ordinal">
+                        @foreach (var (value, label) in ordinals)
+                        {
+                            <option value="@value" selected="@(value == ordinal)">@label</option>
+                        }
+                    </select>
+                </div>
+                <div class="field" style="max-width:130px;">
+                    <label for="seriesWeekday">Day</label>
+                    <select id="seriesWeekday" name="weekday">
+                        @foreach (var day in days)
+                        {
+                            <option value="@day" selected="@(day == weekday)">@day</option>
+                        }
+                    </select>
+                </div>
+                <div class="field" style="max-width:120px;"><label for="seriesStartTime">Starts at</label><input id="seriesStartTime" name="startTime" type="time" value="@(form?.StartTime ?? "18:30")" required /></div>
+                <div class="field" style="max-width:110px;"><label for="seriesDuration">Length (min)</label><input id="seriesDuration" name="durationMinutes" type="number" min="@SessionSeriesService.MinDurationMinutes" max="@SessionSeriesService.MaxDurationMinutes" value="@(form?.DurationMinutes ?? 90)" required /></div>
+                <div class="field" style="max-width:160px;"><label for="seriesFrom">First date</label><input id="seriesFrom" name="fromDate" type="date" value="@form?.FromDate" required /></div>
+                <div class="field" style="max-width:160px;"><label for="seriesThrough">Last date</label><input id="seriesThrough" name="throughDate" type="date" value="@form?.ThroughDate" required /></div>
+                <div class="field" style="max-width:200px;">
+                    <label for="seriesIdentifier">Session identifier</label>
+                    <input id="seriesIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@(form is null ? Model.DefaultSessionIdentifier : form.SessionIdentifier)" placeholder="optional" />
+                </div>
+                <button type="submit" class="btn-secondary btn-sm">Show the dates</button>
+            </div>
+        </form>
+
+        @if (Model.Preview is { } preview && form is not null)
+        {
+            var toMake = preview.Dates.Count(d => !d.AlreadyThere);
+            <h3 style="margin-top:20px;">@Model.PreviewHeading</h3>
+            <p class="session-sub">@preview.Dates.Count @(preview.Dates.Count == 1 ? "date" : "dates"): @toMake to make@(preview.Dates.Count - toMake > 0 ? $", {preview.Dates.Count - toMake} already in ExamTools" : "").</p>
+            <ul class="item-list">
+                @foreach (var date in preview.Dates)
+                {
+                    <li>@date.LocalStart.ToString("dddd, MMMM d, yyyy 'at' h:mm tt", System.Globalization.CultureInfo.InvariantCulture)@(date.AlreadyThere ? " (already there, left alone)" : "")</li>
+                }
+            </ul>
+            @if (toMake > 0)
+            {
+                <form method="post" asp-page-handler="CreateSeries">
+                    <input type="hidden" name="teamId" value="@teamId" />
+                    <input type="hidden" name="ordinal" value="@form.Ordinal" />
+                    <input type="hidden" name="weekday" value="@form.Weekday" />
+                    <input type="hidden" name="startTime" value="@form.StartTime" />
+                    <input type="hidden" name="durationMinutes" value="@form.DurationMinutes" />
+                    <input type="hidden" name="fromDate" value="@form.FromDate" />
+                    <input type="hidden" name="throughDate" value="@form.ThroughDate" />
+                    <input type="hidden" name="sessionIdentifier" value="@form.SessionIdentifier" />
+                    <button type="submit" class="btn-primary btn-sm">Create @toMake @(toMake == 1 ? "session" : "sessions") in ExamTools</button>
+                </form>
+            }
+        }
     </div>
 }

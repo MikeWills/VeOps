@@ -61,7 +61,7 @@ public class SingleSessionCreationService(
             return (SingleSessionOutcome.ExamToolsNotConfigured, null);
         }
 
-        if (durationMinutes is < RecurringRuleInput.MinDurationMinutes or > RecurringRuleInput.MaxDurationMinutes)
+        if (durationMinutes is < SessionSeriesService.MinDurationMinutes or > SessionSeriesService.MaxDurationMinutes)
         {
             return (SingleSessionOutcome.InvalidLength, null);
         }

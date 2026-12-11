@@ -117,7 +117,6 @@ public class TeamPipelineTests
             MessageRuleTestHarness.Create(dbContext, new UnusedEmailSender(), time),
             new VeOps.Core.Booking.BookingNotificationService(dbContext, new UnusedEmailSender(), new TeamIntegrationState(NullLogger<TeamIntegrationState>.Instance), time, appOptions, NullLogger<VeOps.Core.Booking.BookingNotificationService>.Instance),
             new VeOps.Core.Booking.BookedSessionCreationService(dbContext, examToolsClient, examToolsOptions, time, NullLogger<VeOps.Core.Booking.BookedSessionCreationService>.Instance),
-            new VeOps.Core.Booking.RecurringSessionCreationService(dbContext, examToolsClient, examToolsOptions, time, NullLogger<VeOps.Core.Booking.RecurringSessionCreationService>.Instance),
             new VeOps.Core.Booking.BookedSessionRemovalService(dbContext, examToolsClient, examToolsOptions, time, NullLogger<VeOps.Core.Booking.BookedSessionRemovalService>.Instance),
             new JobRunHistoryLogger(dbContext, NullLogger<JobRunHistoryLogger>.Instance));
     }
@@ -145,7 +144,6 @@ public class TeamPipelineTests
     private static readonly string[] ExpectedSteps =
     [
         "BookedSessionCreation",
-        "RecurringSessionCreation",
         "BookedSessionRemoval",
         "SessionIngestion",
         "VeRosterSync",
@@ -157,7 +155,7 @@ public class TeamPipelineTests
     ];
 
     /// <summary>A session's refresh button has no business mailing about, or creating sessions for, booking requests, which belong to no session yet (#580).</summary>
-    private static readonly string[] SessionScopedSteps = [.. ExpectedSteps.Where(s => s is not ("BookingEmails" or "BookedSessionCreation" or "RecurringSessionCreation" or "BookedSessionRemoval"))];
+    private static readonly string[] SessionScopedSteps = [.. ExpectedSteps.Where(s => s is not ("BookingEmails" or "BookedSessionCreation" or "BookedSessionRemoval"))];
 
     // ---- Membership and order --------------------------------------------------------------------
 
