@@ -218,6 +218,17 @@ public class TeamSettingsModel(
         return RedirectToPage(new { teamId = auth.Value.Team.Id });
     }
 
+    public async Task<IActionResult> OnPostUpdateDefaultEventNameAsync(string? eventName)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateDefaultEventNameAsync(
+            auth.Value.Team.Id, eventName, auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "Default event name saved.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+    }
+
     public async Task<IActionResult> OnPostUpdateSessionTextAsync(string? publicNotes, string? applicantNotes)
     {
         var auth = await AuthorizeAsync();
@@ -457,6 +468,8 @@ public class TeamSettingsModel(
 
             TeamActionResult.InvalidVec => "That isn't one of the VECs this app knows. Pick one from the list.",
 
+            TeamActionResult.InvalidEventName =>
+                $"An event name can be at most {TeamSettingsService.MaxEventNameLength} characters.",
             TeamActionResult.InvalidSessionIdentifier =>
                 $"A session identifier can be at most {TeamSettingsService.MaxSessionIdentifierLength} characters.",
 

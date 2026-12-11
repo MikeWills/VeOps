@@ -41,6 +41,9 @@ public class CreateSessionsModel(
     /// <summary>The team's default for ExamTools' "Session Identifier", prefilled so it can be changed before the session is made.</summary>
     public string? DefaultSessionIdentifier { get; private set; }
 
+    /// <summary>The team's default event name, prefilled so it can be changed before sessions are made.</summary>
+    public string? DefaultEventName { get; private set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         await LoadAsync();
@@ -255,6 +258,7 @@ public class CreateSessionsModel(
         ExamToolsConfigured = team.IsExamToolsConfigured;
         DefaultVecCode = team.DefaultSessionVecCode;
         DefaultSessionIdentifier = team.DefaultSessionIdentifier;
+        DefaultEventName = team.DefaultEventName;
         VecOptions = await dbContext.Vecs.AsNoTracking().Where(v => v.ExamToolsCode != null).OrderBy(v => v.Name)
             .Select(v => new ValueTuple<string, string>(v.ExamToolsCode!, v.Name)).ToListAsync(HttpContext.RequestAborted);
         TimeZoneId = await dbContext.TeamBookingSettings.AsNoTracking()

@@ -381,4 +381,17 @@ public class SingleSessionCreationServiceTests
         Assert.Equal(SingleSessionOutcome.InvalidEventName, result);
         Assert.Empty(s.ExamTools.Created);
     }
+
+    [Fact]
+    public async Task TheTeamsDefaultEventName_IsSent_WhenNoneIsGiven_AndAGivenOneBeatsIt()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultEventName = "MARC testing";
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None);
+        await s.Service.CreateAsync(s.Team, Dec15.AddDays(1), SixThirty, 90, 7, CancellationToken.None, eventName: "Club night");
+
+        Assert.Equal("MARC testing", s.ExamTools.Created[0]["summary"]!.GetValue<string>());
+        Assert.Equal("Club night", s.ExamTools.Created[1]["summary"]!.GetValue<string>());
+    }
 }

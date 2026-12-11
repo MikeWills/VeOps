@@ -315,6 +315,33 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
         return TeamActionResult.Success;
     }
 
+    /// <summary>
+    /// Sets what ExamTools' event name holds on sessions this app creates, or clears it (blank). Stored trimmed.
+    /// A person creating sessions can still type another first.
+    /// </summary>
+    public async Task<TeamActionResult> UpdateDefaultEventNameAsync(
+        int teamId, string? eventName, int userId, CancellationToken cancellationToken)
+    {
+        var team = await dbContext.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancellationToken);
+        if (team is null)
+        {
+            return TeamActionResult.NotFound;
+        }
+
+        var value = string.IsNullOrWhiteSpace(eventName) ? null : eventName.Trim();
+        if ((value?.Length ?? 0) > MaxEventNameLength)
+        {
+            return TeamActionResult.InvalidEventName;
+        }
+
+        team.DefaultEventName = value;
+        dbContext.AddAuditLog(userId, "TeamDefaultEventNameUpdated", nameof(Team), teamId,
+            $"Default event name for created sessions: {value ?? "(none)"}.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: teamId);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TeamActionResult.Success;
+    }
+
     private static string? NormalizeSessionText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -463,6 +490,8 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
     public const int MaxSessionTextLength = 20_000;
 
     public const int MaxSessionIdentifierLength = 100;
+
+    public const int MaxEventNameLength = Booking.SessionSeriesService.MaxEventNameLength;
 
     /// <summary>
     /// Stores (or, with null <paramref name="content"/>, clears) the team's email logo.
@@ -887,6 +916,7 @@ public enum TeamActionResult
     /// <summary>A session text (public notes or applicant notes) was longer than the allowed length (#580).</summary>
     InvalidSessionText,
     InvalidSessionIdentifier,
+    InvalidEventName,
 
     /// <summary>The chosen default VEC is not one of the VECs this app knows by an ExamTools code.</summary>
     InvalidVec

@@ -45,6 +45,12 @@ public class Team
     public string? DefaultSessionIdentifier { get; set; }
 
     /// <summary>
+    /// What ExamTools' event name (<c>summary</c>) holds on a session this app creates. Null keeps whatever the
+    /// copied session had; a person making sessions can type another before creating them.
+    /// </summary>
+    public string? DefaultEventName { get; set; }
+
+    /// <summary>
     /// The VEC (ExamTools' <c>vec</c> code, e.g. "arrl") the sessions this app creates are for. Null
     /// copies whatever the team's newest session is. When set, a session is copied from the team's
     /// newest session <i>for that VEC</i>, so its fee, seats and texts come with it; if the team has

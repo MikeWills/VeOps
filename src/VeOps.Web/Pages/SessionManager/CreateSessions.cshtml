@@ -50,7 +50,7 @@ else
                 <div class="field" style="max-width:120px;"><label for="durationMinutes">Length (min)</label><input id="durationMinutes" name="durationMinutes" type="number" min="@SessionSeriesService.MinDurationMinutes" max="@SessionSeriesService.MaxDurationMinutes" value="90" required /></div>
                 <div class="field" style="max-width:260px;">
                     <label for="eventName">Event name</label>
-                    <input id="eventName" name="eventName" type="text" maxlength="@SessionSeriesService.MaxEventNameLength" placeholder="same as newest" />
+                    <input id="eventName" name="eventName" type="text" maxlength="@SessionSeriesService.MaxEventNameLength" value="@Model.DefaultEventName" placeholder="same as newest" />
                 </div>
                 <div class="field" style="max-width:200px;">
                     <label for="sessionIdentifier">Session identifier</label>
@@ -125,7 +125,7 @@ else
                 <div class="field" style="max-width:160px;"><label for="seriesThrough">Last date</label><input id="seriesThrough" name="throughDate" type="date" value="@form?.ThroughDate" required /></div>
                 <div class="field" style="max-width:260px;">
                     <label for="seriesEventName">Event name</label>
-                    <input id="seriesEventName" name="eventName" type="text" maxlength="@SessionSeriesService.MaxEventNameLength" value="@form?.EventName" placeholder="same as newest" />
+                    <input id="seriesEventName" name="eventName" type="text" maxlength="@SessionSeriesService.MaxEventNameLength" value="@(form is null ? Model.DefaultEventName : form.EventName)" placeholder="same as newest" />
                 </div>
                 <div class="field" style="max-width:200px;">
                     <label for="seriesIdentifier">Session identifier</label>

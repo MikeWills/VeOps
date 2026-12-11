@@ -39,6 +39,29 @@ public class SessionIdentifierPageTests
     }
 
     [Fact]
+    public async Task CreateSessions_StartsWithTheTeamsDefaultEventName_AndTeamSettingsShowsIt()
+    {
+        using var factory = new WebAppFactory();
+        await SetDefaultAsync(factory, null);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Teams.SingleAsync(t => t.Id == factory.Seeded.TeamId)).DefaultEventName = "MARC testing";
+            await db.SaveChangesAsync();
+        }
+
+        using var client = factory.CreateClientAs(UserRole.SystemAdmin);
+
+        var create = await client.GetStringAsync($"/SessionManager/CreateSessions?teamId={factory.Seeded.TeamId}");
+        var settings = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}");
+
+        Assert.Contains("name=\"eventName\"", create);
+        Assert.Contains("value=\"MARC testing\"", create);
+        Assert.Contains("Default event name", settings);
+        Assert.Contains("value=\"MARC testing\"", settings);
+    }
+
+    [Fact]
     public async Task TeamSettings_ShowsTheDefaultIdentifierField_WithWhatIsSaved()
     {
         using var factory = new WebAppFactory();

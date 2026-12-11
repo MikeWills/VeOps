@@ -96,7 +96,8 @@ internal static class ExamToolsSessionTemplate
     /// copied session's is kept.
     /// </param>
     /// <param name="eventName">
-    /// ExamTools' event name (<c>summary</c>) for this session. Null means "not chosen": the copied session's is kept.
+    /// ExamTools' event name (<c>summary</c>) for this session. Blank means "not chosen": the team's default
+    /// applies, or with none the copied session's is kept.
     /// </param>
     public static JsonObject BuildBody(
         JsonObject template, Entities.Team team, DateTime startUtc, int durationSeconds,
@@ -139,6 +140,10 @@ internal static class ExamToolsSessionTemplate
         if (!string.IsNullOrWhiteSpace(eventName))
         {
             body["summary"] = eventName.Trim();
+        }
+        else if (!string.IsNullOrWhiteSpace(team.DefaultEventName))
+        {
+            body["summary"] = team.DefaultEventName.Trim();
         }
 
         if (maxParticipants is { } max)

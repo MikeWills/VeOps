@@ -250,6 +250,17 @@ public class SessionSeriesServiceTests
     }
 
     [Fact]
+    public async Task TheTeamsDefaultEventName_IsSent_WhenNoneIsGiven()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultEventName = "MARC testing";
+
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 3, 31)), 7, CancellationToken.None);
+
+        Assert.Equal("MARC testing", Assert.Single(s.ExamTools.Created)["summary"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task AnEventNameThatIsTooLong_IsRefused_AndNothingIsMade()
     {
         var s = await CreateAsync();
