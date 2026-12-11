@@ -35,4 +35,17 @@ public class AvailabilityLeadPickerTests
 
         Assert.Contains("id=\"leadUserId\"", html);
     }
+
+    [Fact]
+    public async Task ASystemAdmin_IsOfferedMe_OnATeamTheyAreNotOn()
+    {
+        // The harness user is a SystemAdmin with no team; "Me" must still be there and be the default.
+        using var factory = new WebAppFactory();
+        using var client = factory.CreateClientAs(UserRole.SystemAdmin);
+
+        var html = await client.GetStringAsync("/SessionManager/Availability?teamId=2");
+
+        Assert.Contains("selected>Me</option>", html);
+        Assert.DoesNotContain("Choose a person", html);
+    }
 }

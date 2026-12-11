@@ -272,6 +272,33 @@ public class AvailabilityServiceTests
     }
 
     [Fact]
+    public async Task ASystemAdmin_CanPutThemselvesDownAsLead_OnAnyTeam()
+    {
+        await using var f = await CreateAsync();
+        var sysAdmin = await f.AddUserAsync("sys", UserRole.SystemAdmin, team: null);
+        var otherSysAdmin = await f.AddUserAsync("sys2", UserRole.SystemAdmin, team: null);
+
+        var own = await f.Service.AddAsync(sysAdmin, f.Team.Id, sysAdmin.Id, Today.AddDays(1), Eleven, One, CancellationToken.None);
+        var someoneElsesAdminSeat = await f.Service.AddAsync(sysAdmin, f.Team.Id, otherSysAdmin.Id, Today.AddDays(1), Eleven, One, CancellationToken.None);
+
+        Assert.Equal(AvailabilityOutcome.Added, own.Outcome);
+        Assert.Equal(AvailabilityOutcome.LeadNotOnTeam, someoneElsesAdminSeat.Outcome);
+    }
+
+    [Fact]
+    public async Task LeadOptions_IncludeASystemAdminOnlyForThemselves()
+    {
+        await using var f = await CreateAsync();
+        var sysAdmin = await f.AddUserAsync("sys", UserRole.SystemAdmin, team: null);
+        await f.AddUserAsync("sys2", UserRole.SystemAdmin, team: null);
+
+        var options = await f.Service.GetLeadOptionsAsync(f.Team.Id, CancellationToken.None, includeUserId: sysAdmin.Id);
+
+        Assert.Contains(options, o => o.Id == sysAdmin.Id);
+        Assert.DoesNotContain(options, o => o.Name == "sys2");
+    }
+
+    [Fact]
     public async Task LeadOptions_AreTheTeamsMembers_NotOtherTeamsAndNotSystemAdmins()
     {
         await using var f = await CreateAsync();
