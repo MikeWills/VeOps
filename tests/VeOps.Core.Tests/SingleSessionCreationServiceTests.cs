@@ -394,4 +394,30 @@ public class SingleSessionCreationServiceTests
         Assert.Equal("MARC testing", s.ExamTools.Created[0]["summary"]!.GetValue<string>());
         Assert.Equal("Club night", s.ExamTools.Created[1]["summary"]!.GetValue<string>());
     }
+
+    [Theory]
+    [InlineData(25, 40, 40)]   // chosen for this session beats the team default
+    [InlineData(25, null, 25)] // none chosen: the team default
+    [InlineData(0, null, 0)]   // a team default of 0 is "no limit", and is sent
+    public async Task TheTeamsDefaultMaximum_IsSent_WhenNoneIsGiven_AndAGivenOneBeatsIt(int teamDefault, int? given, int sent)
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultMaxParticipants = teamDefault;
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None, maxParticipants: given);
+
+        Assert.Equal(sent, Assert.Single(s.ExamTools.Created)["max_participants"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task WithNoTeamDefault_TheCopiedMaximumIsStillKept()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None);
+
+        Assert.Equal(12, Assert.Single(s.ExamTools.Created)["max_participants"]!.GetValue<int>());
+    }
 }

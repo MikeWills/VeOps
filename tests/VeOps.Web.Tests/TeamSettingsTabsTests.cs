@@ -37,7 +37,7 @@ public class TeamSettingsTabsTests
     }
 
     [Theory]
-    [InlineData("sessions", new[] { "Default VEC", "Default session identifier", "Default event name", "Session text" }, "ExamTools")]
+    [InlineData("sessions", new[] { "Default VEC", "Default session identifier", "Default event name", "Default maximum participants", "Session text" }, "ExamTools")]
     [InlineData("booking", new[] { "Candidate booking", "In-person locations", "Youth-Rate Confirmation Page" }, "Default event name")]
     [InlineData("vec", new[] { "ARRL session listing", "ARRL submissions" }, "Candidate booking")]
     [InlineData("email", new[] { "Volunteer examiners", "Email logo", "SMTP", "Email Settings" }, "ARRL submissions")]

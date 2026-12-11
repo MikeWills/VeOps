@@ -261,6 +261,20 @@ public class SessionSeriesServiceTests
     }
 
     [Fact]
+    public async Task TheTeamsDefaultMaximum_IsSent_WhenNoneIsGiven_AndAGivenOneBeatsIt()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultMaxParticipants = 25;
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 3, 31)), 7, CancellationToken.None);
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(from: new DateOnly(2027, 4, 1), through: new DateOnly(2027, 4, 30), maxParticipants: 0), 7, CancellationToken.None);
+
+        Assert.Equal(25, s.ExamTools.Created[0]["max_participants"]!.GetValue<int>());
+        Assert.Equal(0, s.ExamTools.Created[1]["max_participants"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task AnEventNameThatIsTooLong_IsRefused_AndNothingIsMade()
     {
         var s = await CreateAsync();

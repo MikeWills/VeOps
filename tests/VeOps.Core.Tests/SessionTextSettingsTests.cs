@@ -79,6 +79,25 @@ public class SessionTextSettingsTests
     }
 
     [Fact]
+    public async Task TheDefaultMaximum_IsSaved_ZeroMeansNoLimit_EmptyClearsIt_AndANegativeOneIsRefused()
+    {
+        var (db, service, team, user) = await CreateAsync();
+
+        Assert.Equal(TeamActionResult.Success, await service.UpdateDefaultMaxParticipantsAsync(team.Id, 30, user.Id, CancellationToken.None));
+        Assert.Equal(30, (await db.Teams.SingleAsync()).DefaultMaxParticipants);
+
+        Assert.Equal(TeamActionResult.InvalidMaxParticipants, await service.UpdateDefaultMaxParticipantsAsync(team.Id, -1, user.Id, CancellationToken.None));
+        Assert.Equal(TeamActionResult.InvalidMaxParticipants, await service.UpdateDefaultMaxParticipantsAsync(team.Id, 10_001, user.Id, CancellationToken.None));
+        Assert.Equal(30, (await db.Teams.SingleAsync()).DefaultMaxParticipants);
+
+        Assert.Equal(TeamActionResult.Success, await service.UpdateDefaultMaxParticipantsAsync(team.Id, 0, user.Id, CancellationToken.None));
+        Assert.Equal(0, (await db.Teams.SingleAsync()).DefaultMaxParticipants);
+
+        Assert.Equal(TeamActionResult.Success, await service.UpdateDefaultMaxParticipantsAsync(team.Id, null, user.Id, CancellationToken.None));
+        Assert.Null((await db.Teams.SingleAsync()).DefaultMaxParticipants);
+    }
+
+    [Fact]
     public async Task SavesBothTexts_AndReadsThemBack()
     {
         var (db, service, team, user) = await CreateAsync();

@@ -93,7 +93,7 @@ internal static class ExamToolsSessionTemplate
     /// </param>
     /// <param name="maxParticipants">
     /// ExamTools' <c>max_participants</c> for this one session; 0 is "no limit". Null means "not chosen": the
-    /// copied session's is kept.
+    /// team's default applies, or with none the copied session's is kept.
     /// </param>
     /// <param name="eventName">
     /// ExamTools' event name (<c>summary</c>) for this session. Blank means "not chosen": the team's default
@@ -149,6 +149,10 @@ internal static class ExamToolsSessionTemplate
         if (maxParticipants is { } max)
         {
             body["max_participants"] = max;
+        }
+        else if (team.DefaultMaxParticipants is { } teamMax)
+        {
+            body["max_participants"] = teamMax;
         }
 
         if (callSign is not null)
