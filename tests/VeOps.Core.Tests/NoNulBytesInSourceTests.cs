@@ -121,4 +121,40 @@ public class NoNulBytesInSourceTests
             "round-tripping. Both happened in issue #300. Use a printable sentinel instead:\n  "
             + string.Join("\n  ", offenders));
     }
+
+    /// <summary>
+    /// A byte that is not valid UTF-8 shows in the browser as U+FFFD, the "�" box (2026-12-11): a
+    /// middle dot written through a Windows script's default code page reached production as one byte,
+    /// and the page rendered "Next FCC check: … � in 4 hours". Nothing failed at build or in any test
+    /// that looked at the words around it, so the only reliable detector is to decode every file strictly.
+    /// </summary>
+    [Fact]
+    public void EverySourceAndDocumentationFile_IsValidUtf8()
+    {
+        var repositoryRoot = RepositoryRoot();
+        var strict = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var offenders = new List<string>();
+
+        foreach (var file in ScannedFiles(repositoryRoot))
+        {
+            if (IsExcluded(file) || !TextExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            try
+            {
+                strict.GetString(File.ReadAllBytes(file));
+            }
+            catch (System.Text.DecoderFallbackException ex)
+            {
+                offenders.Add($"{Path.GetRelativePath(repositoryRoot.FullName, file)} (byte offset {ex.Index})");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "These files are not valid UTF-8, so a non-ASCII character in them renders as \uFFFD in the browser. " +
+            "Re-save them as UTF-8 (a script that writes files should say encoding='utf-8'):\n  "
+            + string.Join("\n  ", offenders));
+    }
 }
