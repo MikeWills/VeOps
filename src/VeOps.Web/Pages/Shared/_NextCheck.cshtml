@@ -1,0 +1,24 @@
+@model VeOps.Web.NextCheck
+@using VeOps.Core.Jobs
+@*
+    One quiet line under a page title: when the system next looks for updates. Read from the schedule
+    the admin Job Schedule page reports, never re-derived here. Estimated times say so, because they
+    are counted from the last run and a restart moves them.
+*@
+@if (Model.Status is { } status)
+{
+    <p class="eyebrow" style="margin-top:4px;">
+        @switch (status.Confidence)
+        {
+            case NextRunConfidence.DueNow:
+                <text>@Model.Label: due now, within the hour</text>
+                break;
+            case NextRunConfidence.Unknown:
+                <text>@Model.Label: not scheduled yet</text>
+                break;
+            default:
+                <text>@Model.Label: @EasternTimeFormatter.Format(status.NextRunUtc!.Value, "ddd, MMM d, h:mm tt") · @VeOps.Web.Pages.Admin.JobScheduleModel.DescribeRelative(status.NextRunUtc.Value, Model.NowUtc)@(status.Confidence == NextRunConfidence.Estimated ? " · estimated" : "")</text>
+                break;
+        }
+    </p>
+}

@@ -7,6 +7,7 @@ using VeOps.Core.Authorization;
 using VeOps.Core;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
+using VeOps.Core.Jobs;
 using VeOps.Core.Uls;
 
 namespace VeOps.Web.Pages.SessionManager;
@@ -35,6 +36,7 @@ public class RenewalMonitorModel(
     UserManager<User> userManager,
     SessionAccessScope accessScope,
     LicenseWatchService licenseWatchService,
+    JobScheduleService jobSchedule,
     TimeProvider timeProvider) : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -76,6 +78,9 @@ public class RenewalMonitorModel(
 
     [BindProperty]
     public string? AddNote { get; set; }
+
+    /// <summary>When the system next looks for updates, for the line under the title.</summary>
+    public NextCheck NextCheck { get; private set; } = new(null, default, "");
 
     public async Task OnGetAsync() => await LoadAsync();
 
@@ -158,6 +163,9 @@ public class RenewalMonitorModel(
     private async Task LoadAsync()
     {
         var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        NextCheck = new NextCheck(
+            await jobSchedule.GetStatusAsync(JobSchedules.LicenseWatch, HttpContext.RequestAborted),
+            timeProvider.GetUtcNow().UtcDateTime, "Next license check");
 
         AvailableTeams = await accessScope.GetAvailableTeamsAsync(dbContext, user);
         AddTeamId ??= TeamId ?? (AvailableTeams.Count == 1 ? AvailableTeams[0].Id : null);
