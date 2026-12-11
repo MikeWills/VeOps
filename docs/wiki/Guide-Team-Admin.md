@@ -10,6 +10,11 @@ covers the part that is only yours.
 of them are per-team: two teams on one server can be on entirely different Square accounts, Zoom
 accounts and mail servers.
 
+Team Settings is split into five tabs: **Connections** (credentials and the mute switches), **Sessions**
+(what new sessions start with, and their standard text), **Booking** (booking rules, in-person locations
+and the youth-rate page), **VEC** (settings that belong to a particular VEC, such as ARRL's) and **Email**.
+Each tab starts with a line saying what is on it.
+
 | Integration | Required? | What breaks without it |
 |---|---|---|
 | **ExamTools** | Yes | Everything. Nothing else has anything to work on. |

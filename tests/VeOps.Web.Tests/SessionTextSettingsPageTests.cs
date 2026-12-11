@@ -11,7 +11,7 @@ namespace VeOps.Web.Tests;
 /// <summary>The two standard session texts on Team Settings (#580, Phase 2): shown with what is saved, and saved by a POST.</summary>
 public class SessionTextSettingsPageTests
 {
-    private static string Url(WebAppFactory factory) => $"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}";
+    private static string Url(WebAppFactory factory) => $"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}&tab=sessions";
 
     private static async Task<string> TokenAsync(HttpClient client, string url, string formMarker)
     {

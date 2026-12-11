@@ -120,7 +120,7 @@ public class YouthConfirmPreviewTests
         using var factory = new WebAppFactory();
         var client = factory.CreateClientAs(UserRole.TeamAdmin);
 
-        var html = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}");
+        var html = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}&tab=booking");
 
         Assert.Contains($"/Admin/YouthConfirmPreview?teamId={factory.Seeded.TeamId}", html);
     }

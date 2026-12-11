@@ -33,6 +33,15 @@ public class TeamSettingsModel(
     [BindProperty(SupportsGet = true)]
     public int? TeamId { get; set; }
 
+    /// <summary>The tab asked for (<c>?tab=</c>, or the hidden field every form carries so a save comes back to it).</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? Tab { get; set; }
+
+    public static readonly string[] TabKeys = ["connections", "sessions", "booking", "vec", "email"];
+
+    /// <summary>The tab to show: the one asked for, or Connections when none or an unknown one was.</summary>
+    public string ActiveTab => TabKeys.Contains(Tab, StringComparer.OrdinalIgnoreCase) ? Tab!.ToLowerInvariant() : TabKeys[0];
+
     /// <summary>
     /// Set by the "Find locations in ExamTools" link. The read from ExamTools only happens when asked,
     /// never on an ordinary view of this page.
@@ -133,7 +142,7 @@ public class TeamSettingsModel(
                 : "ExamTools does not list that location for this team.";
         }
 
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostRemoveLocationAsync(int locationId)
@@ -153,7 +162,7 @@ public class TeamSettingsModel(
                 : "That location couldn't be found. It may have been removed already.";
         }
 
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateExamToolsAsync(string? teamCode, string? username, string? password, string? baseUrl)
@@ -163,7 +172,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateExamToolsAsync(auth.Value.Team.Id, teamCode, username, password, baseUrl, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "ExamTools credentials updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateZoomAsync(string? accountId, string? clientId, string? clientSecret, string? zoomUserId, int breakoutRoomCount)
@@ -173,7 +182,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateZoomAsync(auth.Value.Team.Id, accountId, clientId, clientSecret, zoomUserId, breakoutRoomCount, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Zoom credentials updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     /// <summary>
@@ -193,7 +202,7 @@ public class TeamSettingsModel(
         SetStatus(result, integrationOverridesEnabled
             ? "Integration switches updated."
             : "Integration overrides turned off — this team is fully live again.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateDefaultVecAsync(string? vecCode)
@@ -204,7 +213,7 @@ public class TeamSettingsModel(
         var result = await teamSettingsService.UpdateDefaultSessionVecAsync(
             auth.Value.Team.Id, vecCode, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Default VEC saved.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateDefaultSessionIdentifierAsync(string? sessionIdentifier)
@@ -215,7 +224,7 @@ public class TeamSettingsModel(
         var result = await teamSettingsService.UpdateDefaultSessionIdentifierAsync(
             auth.Value.Team.Id, sessionIdentifier, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Default session identifier saved.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateDefaultEventNameAsync(string? eventName)
@@ -226,7 +235,7 @@ public class TeamSettingsModel(
         var result = await teamSettingsService.UpdateDefaultEventNameAsync(
             auth.Value.Team.Id, eventName, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Default event name saved.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateSessionTextAsync(string? publicNotes, string? applicantNotes)
@@ -237,7 +246,7 @@ public class TeamSettingsModel(
         var result = await teamSettingsService.UpdateSessionTextAsync(
             auth.Value.Team.Id, publicNotes, applicantNotes, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Session text updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateBookingAsync(
@@ -253,7 +262,7 @@ public class TeamSettingsModel(
                 technicianMinutes, generalMinutes, extraMinutes),
             auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Booking settings updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateVeEmailAsync(bool veEmailSubscriptionsEnabled)
@@ -266,7 +275,7 @@ public class TeamSettingsModel(
         SetStatus(result, veEmailSubscriptionsEnabled
             ? "VEs can now subscribe to session email for this team."
             : "VEs can no longer subscribe to session email for this team.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     /// <summary>Standing answers for ARRL's session registration form (#590). Free text; the whole panel posts at once.</summary>
@@ -282,7 +291,7 @@ public class TeamSettingsModel(
             new ArrlListingInput(sponsor, contactName, contactCallSign, contactPhone, contactEmail, city, state, zip, walkInsAccepted),
             auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "ARRL listing details updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     /// <summary>
@@ -300,7 +309,7 @@ public class TeamSettingsModel(
             auth.Value.Team.Id, namePostfix, emailSource, email, location, paymentMethod, note,
             auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "ARRL submission settings updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateDiscordAsync(ulong? guildId, string? mentionableRoleIds, bool tagSyncEnabled)
@@ -310,7 +319,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateDiscordAsync(auth.Value.Team.Id, guildId, mentionableRoleIds, tagSyncEnabled, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Discord settings updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateSquareAsync(string? accessToken, string? locationId, string? webhookSignatureKey, string? webhookNotificationUrl, SquareApiEnvironment environment)
@@ -320,7 +329,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateSquareAsync(auth.Value.Team.Id, accessToken, locationId, webhookSignatureKey, webhookNotificationUrl, environment, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Square credentials updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     /// <summary>
@@ -337,7 +346,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateSmtpAsync(auth.Value.Team.Id, host, port, username, password, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "SMTP credentials updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     /// <summary>
@@ -353,7 +362,7 @@ public class TeamSettingsModel(
         if (logoFile is null || logoFile.Length == 0)
         {
             TempData["ErrorMessage"] = "Choose an image file to upload.";
-            return RedirectToPage(new { teamId = auth.Value.Team.Id });
+            return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
         }
 
         // Checked before reading so an oversized upload is rejected without buffering it; the
@@ -361,7 +370,7 @@ public class TeamSettingsModel(
         if (logoFile.Length > TeamSettingsService.MaxLogoBytes)
         {
             TempData["ErrorMessage"] = $"That image is {logoFile.Length / 1024}KB. The limit is {TeamSettingsService.MaxLogoBytes / 1024}KB — every email the team sends carries a copy.";
-            return RedirectToPage(new { teamId = auth.Value.Team.Id });
+            return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
         }
 
         using var buffer = new MemoryStream();
@@ -371,11 +380,11 @@ public class TeamSettingsModel(
         if (result == TeamActionResult.LogoUnsupportedFormat)
         {
             TempData["ErrorMessage"] = "That file isn't a PNG or JPEG. Mail clients don't reliably render anything else.";
-            return RedirectToPage(new { teamId = auth.Value.Team.Id });
+            return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
         }
 
         SetStatus(result, "Logo updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostRemoveLogoAsync()
@@ -385,7 +394,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateLogoAsync(auth.Value.Team.Id, null, auth.Value.User.Id, HttpContext.RequestAborted);
         SetStatus(result, "Logo removed.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
     public async Task<IActionResult> OnPostUpdatePurgeSettingsAsync(int purgeUnpaidLinkDays)
     {
@@ -394,7 +403,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdatePurgeSettingsAsync(auth.Value.Team.Id, purgeUnpaidLinkDays, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Payment link purge settings updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     public async Task<IActionResult> OnPostUpdateEmailSettingsAsync(string fromAddress, string? fromDisplayName, string replyToAddress, string privacyPolicyUrl, string adminNotificationEmail, string? bccAddress)
@@ -404,7 +413,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateEmailSettingsAsync(auth.Value.Team.Id, fromAddress, fromDisplayName, replyToAddress, privacyPolicyUrl, adminNotificationEmail, bccAddress, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Email settings updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     /// <summary>
@@ -418,7 +427,7 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateYouthConfirmIntroAsync(auth.Value.Team.Id, youthConfirmIntroHtml, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Youth-rate confirmation intro text updated.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
     /// <summary>

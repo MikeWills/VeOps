@@ -53,7 +53,7 @@ public class SessionIdentifierPageTests
         using var client = factory.CreateClientAs(UserRole.SystemAdmin);
 
         var create = await client.GetStringAsync($"/SessionManager/CreateSessions?teamId={factory.Seeded.TeamId}");
-        var settings = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}");
+        var settings = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}&tab=sessions");
 
         Assert.Contains("name=\"eventName\"", create);
         Assert.Contains("value=\"MARC testing\"", create);
@@ -68,7 +68,7 @@ public class SessionIdentifierPageTests
         await SetDefaultAsync(factory, "W9NB");
         using var client = factory.CreateClientAs(UserRole.SystemAdmin);
 
-        var html = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}");
+        var html = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}&tab=sessions");
 
         Assert.Contains("Default session identifier", html);
         Assert.Contains("name=\"sessionIdentifier\"", html);
