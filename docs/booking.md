@@ -263,6 +263,9 @@ zone, and each level's length (5–240 minutes). Validated in `TeamSettingsServi
 the page, because these values drive an anonymous public page: a zero step would loop, an unknown zone would throw on
 every load, an enormous lead time would silently close booking. It also shows the team's public address,
 `/Book/<ExamTools team code>`.
+The **Availability** page shows the same address, built on `App:PublicBaseUrl`, with a copy button: it is the
+link to hand out, and anyone who can add hours can see it. A team with no ExamTools code has no address and the
+page says so.
 
 - A team that never saves anything reads back the defaults; no row is needed and none is created by viewing.
 - A level's length is stored only when it differs from the default, and the row is removed when set back, so a team

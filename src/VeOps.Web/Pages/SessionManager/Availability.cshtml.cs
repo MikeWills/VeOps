@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VeOps.Core;
 using VeOps.Core.Authorization;
 using VeOps.Core.Booking;
 using VeOps.Core.Data;
@@ -21,7 +23,8 @@ public class AvailabilityModel(
     AppDbContext dbContext,
     UserManager<User> userManager,
     SessionAccessScope accessScope,
-    AvailabilityService availability) : PageModel
+    AvailabilityService availability,
+    IOptions<AppOptions> appOptions) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public int? TeamId { get; set; }
@@ -49,6 +52,9 @@ public class AvailabilityModel(
     public IReadOnlyList<AvailabilityRow> Rows { get; private set; } = [];
     public string TimeZoneLabel { get; private set; } = string.Empty;
     public int CurrentUserId { get; private set; }
+
+    /// <summary>The team's public booking page, the address to hand out; null when the team has no ExamTools code to build it from.</summary>
+    public string? BookingUrl { get; private set; }
 
     /// <summary>Only an admin is asked who the lead is, to enter someone else's hours; everyone else adds their own.</summary>
     /// <summary>"Me" only works for someone who is a bookable lead on this team (not a SystemAdmin, not off the team).</summary>
@@ -126,6 +132,14 @@ public class AvailabilityModel(
         {
             return;
         }
+
+        // Projected: Team's credential columns are encrypted and only the code is needed. It is the same
+        // code /Book/{teamCode} looks a team up by.
+        var teamCode = await dbContext.Teams.AsNoTracking().Where(t => t.Id == teamId)
+            .Select(t => t.ExamToolsTeamCode).FirstOrDefaultAsync(HttpContext.RequestAborted);
+        BookingUrl = string.IsNullOrWhiteSpace(teamCode)
+            ? null
+            : $"{appOptions.Value.PublicBaseUrl.TrimEnd('/')}/Book/{Uri.EscapeDataString(teamCode.Trim())}";
 
         LeadOptions = await availability.GetLeadOptionsAsync(teamId, HttpContext.RequestAborted, user.Id);
         Rows = await availability.ListUpcomingAsync(teamId, HttpContext.RequestAborted);
