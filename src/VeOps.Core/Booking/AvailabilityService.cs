@@ -63,8 +63,10 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
         }
 
         var lead = await dbContext.Users.AsNoTracking()
-            .Where(u => u.Id == leadUserId && u.Role != UserRole.SystemAdmin
-                && u.UserTeams.Any(ut => ut.TeamId == teamId))
+            .Where(u => u.Id == leadUserId
+                && ((u.Role != UserRole.SystemAdmin && u.UserTeams.Any(ut => ut.TeamId == teamId))
+                    // A SystemAdmin works every team, so they may put themselves down on any of them.
+                    || (u.Id == actor.Id && u.Role == UserRole.SystemAdmin)))
             .Select(u => new { u.Id, u.Name })
             .SingleOrDefaultAsync(cancellationToken);
         if (lead is null)
@@ -143,11 +145,16 @@ public class AvailabilityService(AppDbContext dbContext, SessionAccessScope acce
                 ExamToolsLeadCallsign.Resolve(w.LeadUser) is null, w.TeamLocation?.Name))];
     }
 
-    /// <summary>Who may be put on a window: the team's own members, SystemAdmins excepted (they are not on a team's roster).</summary>
-    public async Task<IReadOnlyList<(int Id, string Name)>> GetLeadOptionsAsync(int teamId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Who may be put on a window: the team's own members. SystemAdmins are not on a team's roster, so
+    /// the one asking (<paramref name="includeUserId"/>) is added if they are a SystemAdmin.
+    /// </summary>
+    public async Task<IReadOnlyList<(int Id, string Name)>> GetLeadOptionsAsync(
+        int teamId, CancellationToken cancellationToken, int includeUserId = 0)
     {
         var users = await dbContext.Users.AsNoTracking()
-            .Where(u => u.Role != UserRole.SystemAdmin && u.UserTeams.Any(ut => ut.TeamId == teamId))
+            .Where(u => (u.Role != UserRole.SystemAdmin && u.UserTeams.Any(ut => ut.TeamId == teamId))
+                || (u.Id == includeUserId && u.Role == UserRole.SystemAdmin))
             .OrderBy(u => u.Name)
             .Select(u => new { u.Id, u.Name })
             .ToListAsync(cancellationToken);

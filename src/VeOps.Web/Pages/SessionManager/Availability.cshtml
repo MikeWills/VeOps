@@ -38,8 +38,15 @@ else
             {
             <div class="field">
                 <label for="leadUserId">Hours for</label>
-                <select id="leadUserId" name="leadUserId">
-                    <option value="" selected>Me</option>
+                <select id="leadUserId" name="leadUserId" required="@(!Model.CanAddOwnHours ? "required" : null)">
+                    @if (Model.CanAddOwnHours)
+                    {
+                        <option value="" selected>Me</option>
+                    }
+                    else
+                    {
+                        <option value="" selected disabled>Choose a person</option>
+                    }
                     @foreach (var lead in Model.LeadOptions.Where(l => l.Id != Model.CurrentUserId))
                     {
                         <option value="@lead.Id">@lead.Name</option>

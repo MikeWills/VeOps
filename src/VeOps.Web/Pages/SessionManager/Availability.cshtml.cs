@@ -51,6 +51,9 @@ public class AvailabilityModel(
     public int CurrentUserId { get; private set; }
 
     /// <summary>Only an admin is asked who the lead is, to enter someone else's hours; everyone else adds their own.</summary>
+    /// <summary>"Me" only works for someone who is a bookable lead on this team (not a SystemAdmin, not off the team).</summary>
+    public bool CanAddOwnHours => LeadOptions.Any(l => l.Id == CurrentUserId);
+
     public bool CanChooseLead => User.IsInRole("SystemAdmin") || User.IsInRole("TeamAdmin");
 
     public async Task<IActionResult> OnGetAsync()
@@ -124,7 +127,7 @@ public class AvailabilityModel(
             return;
         }
 
-        LeadOptions = await availability.GetLeadOptionsAsync(teamId, HttpContext.RequestAborted);
+        LeadOptions = await availability.GetLeadOptionsAsync(teamId, HttpContext.RequestAborted, user.Id);
         Rows = await availability.ListUpcomingAsync(teamId, HttpContext.RequestAborted);
         LocationOptions = await dbContext.TeamLocations.AsNoTracking()
             .Where(l => l.TeamId == teamId).OrderBy(l => l.Name)
