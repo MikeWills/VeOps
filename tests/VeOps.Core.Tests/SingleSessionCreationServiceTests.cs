@@ -162,6 +162,51 @@ public class SingleSessionCreationServiceTests
         Assert.Equal("COPIED", Assert.Single(s.ExamTools.Created)["extId"]!.GetValue<string>());
     }
 
+    // ExamTools' "maximum participants" is `max_participants`; 0 is "no limit" (as on the stored definitions).
+    [Fact]
+    public async Task AMaximumGivenForThisSession_IsSent()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None, maxParticipants: 25);
+
+        Assert.Equal(25, Assert.Single(s.ExamTools.Created)["max_participants"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task AMaximumOfZero_IsSentAsNoLimit()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None, maxParticipants: 0);
+
+        Assert.Equal(0, Assert.Single(s.ExamTools.Created)["max_participants"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task WithNoMaximumGiven_TheCopiedSessionsIsKept()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None);
+
+        Assert.Equal(12, Assert.Single(s.ExamTools.Created)["max_participants"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task ANegativeMaximum_IsRefused_AndNothingIsMade()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, userId: 7, CancellationToken.None, maxParticipants: -1);
+
+        Assert.Equal(SingleSessionOutcome.InvalidMaxParticipants, result);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
     [Fact]
     public async Task CreateWithStart_ReportsTheStartItMade_SoTheCallerCanFindTheSession()
     {
@@ -311,5 +356,42 @@ public class SingleSessionCreationServiceTests
         await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None);
 
         Assert.Equal("arrl", Assert.Single(s.ExamTools.Created)["vec"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AnEventNameGivenForThisSession_IsSent_TrimmedAndTheCopiedOneIsOtherwiseKept()
+    {
+        var s = await CreateAsync();
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None, eventName: "  Club night  ");
+        await s.Service.CreateAsync(s.Team, Dec15.AddDays(1), SixThirty, 90, 7, CancellationToken.None);
+
+        Assert.Equal("Club night", s.ExamTools.Created[0]["summary"]!.GetValue<string>());
+        Assert.Equal("Testing", s.ExamTools.Created[1]["summary"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AnEventNameThatIsTooLong_IsRefused_AndNothingIsMade()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None,
+            eventName: new string('x', SessionSeriesService.MaxEventNameLength + 1));
+
+        Assert.Equal(SingleSessionOutcome.InvalidEventName, result);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task TheTeamsDefaultEventName_IsSent_WhenNoneIsGiven_AndAGivenOneBeatsIt()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultEventName = "MARC testing";
+
+        await s.Service.CreateAsync(s.Team, Dec15, SixThirty, 90, 7, CancellationToken.None);
+        await s.Service.CreateAsync(s.Team, Dec15.AddDays(1), SixThirty, 90, 7, CancellationToken.None, eventName: "Club night");
+
+        Assert.Equal("MARC testing", s.ExamTools.Created[0]["summary"]!.GetValue<string>());
+        Assert.Equal("Club night", s.ExamTools.Created[1]["summary"]!.GetValue<string>());
     }
 }

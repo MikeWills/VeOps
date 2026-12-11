@@ -85,9 +85,10 @@ public class SessionSeriesServiceTests
     }
 
     // The 3rd Tuesday at 6:30 PM, March 1 through December 31 2027 (Mike's own case: ten sessions).
-    private static SeriesInput ThirdTuesday(DateOnly? from = null, DateOnly? through = null, string? identifier = null) =>
+    private static SeriesInput ThirdTuesday(DateOnly? from = null, DateOnly? through = null, string? identifier = null, int? maxParticipants = null,
+        string? vecCode = null, string? eventName = null) =>
         new(RecurrenceOrdinal.Third, DayOfWeek.Tuesday, 18 * 60 + 30, 90,
-            from ?? new DateOnly(2027, 3, 1), through ?? new DateOnly(2027, 12, 31), identifier);
+            from ?? new DateOnly(2027, 3, 1), through ?? new DateOnly(2027, 12, 31), identifier, maxParticipants, vecCode, eventName);
 
     [Fact]
     public async Task March_ThroughDecember_IsTenSessions_ThirdTuesdayEachMonth()
@@ -144,6 +145,130 @@ public class SessionSeriesServiceTests
 
         Assert.Equal("KM6Z", s.ExamTools.Created[0]["extId"]!.GetValue<string>());
         Assert.Equal("W9NB", s.ExamTools.Created[1]["extId"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(30, 30)]
+    [InlineData(0, 0)] // no limit
+    public async Task Create_SendsTheMaximumChosen_ZeroBeingNoLimit(int chosen, int sent)
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 3, 31), maxParticipants: chosen), 7, CancellationToken.None);
+
+        Assert.Equal(sent, Assert.Single(s.ExamTools.Created)["max_participants"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Create_KeepsTheCopiedMaximum_WhenNoneIsChosen()
+    {
+        var s = await CreateAsync();
+        s.ExamTools.Definitions["def-latest"]["max_participants"] = 12;
+
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 3, 31)), 7, CancellationToken.None);
+
+        Assert.Equal(12, Assert.Single(s.ExamTools.Created)["max_participants"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task ANegativeMaximum_IsRefused_AndNothingIsMade()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, ThirdTuesday(maxParticipants: -5), 7, CancellationToken.None);
+
+        Assert.Equal(SeriesOutcome.InvalidInput, result.Outcome);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    private static void AddArrlDefinition(FakeExamTools examTools)
+    {
+        var listed = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        examTools.Sessions.Add(new ExamToolsSession
+        {
+            Id = "s-arrl", Date = listed, State = "pend",
+            SessionDef = new ExamToolsSessionDef { Id = "def-arrl", Summary = "ARRL testing" }
+        });
+        examTools.Definitions["def-arrl"] = new JsonObject
+        {
+            ["_id"] = "def-arrl", ["vec"] = "arrl", ["summary"] = "ARRL testing", ["duration"] = 3600,
+            ["online_session"] = true, ["test_fee"] = 15, ["start_date"] = listed.ToString("O")
+        };
+    }
+
+    [Fact]
+    public async Task AChosenVec_CopiesThatVecsSession_ForEveryDate()
+    {
+        var s = await CreateAsync();   // newest listed session is "cavec"
+        AddArrlDefinition(s.ExamTools);
+
+        var result = await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 4, 30), vecCode: "arrl"), 7, CancellationToken.None);
+
+        Assert.Equal(SeriesOutcome.Ok, result.Outcome);
+        Assert.Equal(2, s.ExamTools.Created.Count);
+        Assert.All(s.ExamTools.Created, b =>
+        {
+            Assert.Equal("arrl", b["vec"]!.GetValue<string>());
+            Assert.Equal(15, b["test_fee"]!.GetValue<int>());
+        });
+    }
+
+    [Fact]
+    public async Task AChosenVecNoSessionHas_CreatesNothing_AndSaysSo()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, ThirdTuesday(vecCode: "arrl"), 7, CancellationToken.None);
+
+        Assert.Equal(SeriesOutcome.NoSessionForVec, result.Outcome);
+        Assert.Empty(s.ExamTools.Created);
+    }
+
+    [Fact]
+    public async Task WithNoVecChosen_TheTeamsDefaultVecIsUsed()
+    {
+        var s = await CreateAsync();
+        AddArrlDefinition(s.ExamTools);
+        s.Team.DefaultSessionVecCode = "arrl";
+
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 3, 31)), 7, CancellationToken.None);
+
+        Assert.Equal("arrl", Assert.Single(s.ExamTools.Created)["vec"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AnEventName_IsSentOnEverySession_OrTheCopiedOneIsKept()
+    {
+        var s = await CreateAsync();
+
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 3, 31), eventName: "  Spring testing  "), 7, CancellationToken.None);
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(from: new DateOnly(2027, 4, 1), through: new DateOnly(2027, 4, 30)), 7, CancellationToken.None);
+
+        Assert.Equal("Spring testing", s.ExamTools.Created[0]["summary"]!.GetValue<string>());
+        Assert.Equal("Testing", s.ExamTools.Created[1]["summary"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task TheTeamsDefaultEventName_IsSent_WhenNoneIsGiven()
+    {
+        var s = await CreateAsync();
+        s.Team.DefaultEventName = "MARC testing";
+
+        await s.Service.CreateAsync(s.Team, ThirdTuesday(through: new DateOnly(2027, 3, 31)), 7, CancellationToken.None);
+
+        Assert.Equal("MARC testing", Assert.Single(s.ExamTools.Created)["summary"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AnEventNameThatIsTooLong_IsRefused_AndNothingIsMade()
+    {
+        var s = await CreateAsync();
+
+        var result = await s.Service.CreateAsync(s.Team, ThirdTuesday(eventName: new string('x', SessionSeriesService.MaxEventNameLength + 1)), 7, CancellationToken.None);
+
+        Assert.Equal(SeriesOutcome.InvalidInput, result.Outcome);
+        Assert.Empty(s.ExamTools.Created);
     }
 
     [Fact]

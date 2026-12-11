@@ -40,7 +40,7 @@ else
         <h2>One session</h2>
         <p class="session-sub">
             Creates an online session in ExamTools, copied from your team's newest online session (title, fee, VEC, seats,
-            and the team's standard texts) for the VEC you pick. The team's default VEC is set in Team Settings and is used here, and for booked and recurring sessions. It is brought into VeOps right away and opens when ready, so you can register candidates at once. Anyone on the team can do this. Times are @Model.TimeZoneId.
+            and the team's standard texts) for the VEC you pick. The team's default VEC is set in Team Settings and is used here, in a series, and for booked sessions. It is brought into VeOps right away and opens when ready, so you can register candidates at once. Anyone on the team can do this. Times are @Model.TimeZoneId.
         </p>
         <form method="post" asp-page-handler="CreateOne">
             <input type="hidden" name="teamId" value="@teamId" />
@@ -48,9 +48,18 @@ else
                 <div class="field" style="max-width:170px;"><label for="date">Date</label><input id="date" name="date" type="date" required /></div>
                 <div class="field" style="max-width:130px;"><label for="startTime">Starts at</label><input id="startTime" name="startTime" type="time" required /></div>
                 <div class="field" style="max-width:120px;"><label for="durationMinutes">Length (min)</label><input id="durationMinutes" name="durationMinutes" type="number" min="@SessionSeriesService.MinDurationMinutes" max="@SessionSeriesService.MaxDurationMinutes" value="90" required /></div>
+                <div class="field" style="max-width:260px;">
+                    <label for="eventName">Event name</label>
+                    <input id="eventName" name="eventName" type="text" maxlength="@SessionSeriesService.MaxEventNameLength" value="@Model.DefaultEventName" placeholder="same as newest" />
+                </div>
                 <div class="field" style="max-width:200px;">
                     <label for="sessionIdentifier">Session identifier</label>
                     <input id="sessionIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@Model.DefaultSessionIdentifier" placeholder="optional" />
+                </div>
+                <div class="field" style="max-width:170px;">
+                    <label for="maxParticipants">Maximum participants</label>
+                    <input id="maxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" placeholder="same as newest" />
+                    <span class="session-sub">0 is no limit</span>
                 </div>
                 <div class="field" style="max-width:220px;">
                     <label for="vecCode">VEC</label>
@@ -114,9 +123,29 @@ else
                 <div class="field" style="max-width:110px;"><label for="seriesDuration">Length (min)</label><input id="seriesDuration" name="durationMinutes" type="number" min="@SessionSeriesService.MinDurationMinutes" max="@SessionSeriesService.MaxDurationMinutes" value="@(form?.DurationMinutes ?? 90)" required /></div>
                 <div class="field" style="max-width:160px;"><label for="seriesFrom">First date</label><input id="seriesFrom" name="fromDate" type="date" value="@form?.FromDate" required /></div>
                 <div class="field" style="max-width:160px;"><label for="seriesThrough">Last date</label><input id="seriesThrough" name="throughDate" type="date" value="@form?.ThroughDate" required /></div>
+                <div class="field" style="max-width:260px;">
+                    <label for="seriesEventName">Event name</label>
+                    <input id="seriesEventName" name="eventName" type="text" maxlength="@SessionSeriesService.MaxEventNameLength" value="@(form is null ? Model.DefaultEventName : form.EventName)" placeholder="same as newest" />
+                </div>
                 <div class="field" style="max-width:200px;">
                     <label for="seriesIdentifier">Session identifier</label>
                     <input id="seriesIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@(form is null ? Model.DefaultSessionIdentifier : form.SessionIdentifier)" placeholder="optional" />
+                </div>
+                <div class="field" style="max-width:170px;">
+                    <label for="seriesMaxParticipants">Maximum participants</label>
+                    <input id="seriesMaxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" value="@form?.MaxParticipants" placeholder="same as newest" />
+                    <span class="session-sub">0 is no limit</span>
+                </div>
+                <div class="field" style="max-width:220px;">
+                    <label for="seriesVecCode">VEC</label>
+                    <select id="seriesVecCode" name="vecCode">
+                        @{ var seriesVec = form is null ? Model.DefaultVecCode : form.VecCode; }
+                        <option value="" selected="@string.IsNullOrEmpty(seriesVec)">Same as the newest session</option>
+                        @foreach (var vec in Model.VecOptions)
+                        {
+                            <option value="@vec.Code" selected="@string.Equals(vec.Code, seriesVec, StringComparison.OrdinalIgnoreCase)">@vec.Name</option>
+                        }
+                    </select>
                 </div>
                 <button type="submit" class="btn-secondary btn-sm">Show the dates</button>
             </div>
@@ -144,6 +173,9 @@ else
                     <input type="hidden" name="fromDate" value="@form.FromDate" />
                     <input type="hidden" name="throughDate" value="@form.ThroughDate" />
                     <input type="hidden" name="sessionIdentifier" value="@form.SessionIdentifier" />
+                    <input type="hidden" name="maxParticipants" value="@form.MaxParticipants" />
+                    <input type="hidden" name="vecCode" value="@form.VecCode" />
+                    <input type="hidden" name="eventName" value="@form.EventName" />
                     <button type="submit" class="btn-primary btn-sm">Create @toMake @(toMake == 1 ? "session" : "sessions") in ExamTools</button>
                 </form>
             }

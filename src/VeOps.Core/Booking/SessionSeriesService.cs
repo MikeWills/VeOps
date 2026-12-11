@@ -18,14 +18,21 @@ public enum SeriesOutcome
 
     /// <summary>The team has no online session to copy; create one in ExamTools once.</summary>
     NothingToCopy,
+
+    /// <summary>The team has never run a session for the chosen VEC, so there is nothing of that VEC's to copy.</summary>
+    NoSessionForVec,
     Failed
 }
 
 /// <param name="StartMinuteOfDay">Minutes after local midnight the session starts (18:30 is 1110).</param>
 /// <param name="SessionIdentifier">ExamTools' Session Identifier for these sessions. Null means "not chosen" (see <see cref="ExamToolsSessionTemplate.BuildBody"/>).</param>
+/// <param name="MaxParticipants">ExamTools' maximum participants; 0 is no limit, null keeps the copied session's.</param>
+/// <param name="VecCode">The VEC whose newest session is copied; null or blank uses the team's default, and with none, the newest session.</param>
+/// <param name="EventName">ExamTools' event name for every session; null or blank keeps the copied session's.</param>
 public record SeriesInput(
     RecurrenceOrdinal Ordinal, DayOfWeek Weekday, int StartMinuteOfDay, int DurationMinutes,
-    DateOnly From, DateOnly Through, string? SessionIdentifier);
+    DateOnly From, DateOnly Through, string? SessionIdentifier, int? MaxParticipants = null,
+    string? VecCode = null, string? EventName = null);
 
 public record SeriesDate(DateTime StartUtc, DateTime LocalStart, bool AlreadyThere);
 
@@ -55,6 +62,16 @@ public class SessionSeriesService(
     public const int MinDurationMinutes = 5;
     public const int MaxDurationMinutes = 480;
 
+    /// <summary>More than this is a typo, not a cap; 0 is "no limit".</summary>
+    public const int MaxParticipantsCeiling = 10_000;
+
+    /// <summary>ExamTools' event name is a one-line title; more than this is a paste gone wrong.</summary>
+    public const int MaxEventNameLength = 200;
+
+    public static bool IsValidEventName(string? value) => value is null || value.Length <= MaxEventNameLength;
+
+    public static bool IsValidMaxParticipants(int? value) => value is null or >= 0 and <= MaxParticipantsCeiling;
+
     /// <summary>A year, with a day for a leap year: nobody wants more than a year of sessions in ExamTools at once.</summary>
     public const int MaxSpanDays = 366;
 
@@ -63,6 +80,8 @@ public class SessionSeriesService(
         && Enum.IsDefined(input.Weekday)
         && input.StartMinuteOfDay is >= 0 and < 1440
         && input.DurationMinutes is >= MinDurationMinutes and <= MaxDurationMinutes
+        && IsValidMaxParticipants(input.MaxParticipants)
+        && IsValidEventName(input.EventName)
         && input.Through >= input.From
         && input.Through.DayNumber - input.From.DayNumber < MaxSpanDays;
 
@@ -93,17 +112,22 @@ public class SessionSeriesService(
         var created = 0;
         try
         {
+            // A VEC chosen on the form wins over the team's default; neither means "like the newest".
+            var vec = string.IsNullOrWhiteSpace(input.VecCode) ? team.DefaultSessionVecCode : input.VecCode;
             var template = await ExamToolsSessionTemplate.LoadAsync(
-                examToolsClient, credentials, listed!, requireOnline: true, team.DefaultSessionVecCode, cancellationToken);
+                examToolsClient, credentials, listed!, requireOnline: true, vec, cancellationToken);
             if (template is null)
             {
-                return new SeriesResult(SeriesOutcome.NothingToCopy, 0, alreadyThere, todo.Count);
+                return new SeriesResult(
+                    string.IsNullOrWhiteSpace(vec) ? SeriesOutcome.NothingToCopy : SeriesOutcome.NoSessionForVec,
+                    0, alreadyThere, todo.Count);
             }
 
             foreach (var date in todo)
             {
                 var body = ExamToolsSessionTemplate.BuildBody(
-                    template, team, date.StartUtc, input.DurationMinutes * 60, sessionIdentifier: input.SessionIdentifier);
+                    template, team, date.StartUtc, input.DurationMinutes * 60,
+                    sessionIdentifier: input.SessionIdentifier, maxParticipants: input.MaxParticipants, eventName: input.EventName);
                 await examToolsClient.CreateSessionAsync(credentials, body, cancellationToken);
                 created++;
                 dbContext.AddAuditLog(userId, "SessionCreatedBySeries", nameof(Team), team.Id,

@@ -61,6 +61,24 @@ public class SessionTextSettingsTests
     }
 
     [Fact]
+    public async Task TheDefaultEventName_IsSavedTrimmed_BlankClearsIt_AndATooLongOneIsRefused()
+    {
+        var (db, service, team, user) = await CreateAsync();
+
+        Assert.Equal(TeamActionResult.Success,
+            await service.UpdateDefaultEventNameAsync(team.Id, "  MARC testing  ", user.Id, CancellationToken.None));
+        Assert.Equal("MARC testing", (await db.Teams.SingleAsync()).DefaultEventName);
+
+        Assert.Equal(TeamActionResult.InvalidEventName,
+            await service.UpdateDefaultEventNameAsync(team.Id, new string('x', TeamSettingsService.MaxEventNameLength + 1), user.Id, CancellationToken.None));
+        Assert.Equal("MARC testing", (await db.Teams.SingleAsync()).DefaultEventName);
+
+        Assert.Equal(TeamActionResult.Success,
+            await service.UpdateDefaultEventNameAsync(team.Id, "   ", user.Id, CancellationToken.None));
+        Assert.Null((await db.Teams.SingleAsync()).DefaultEventName);
+    }
+
+    [Fact]
     public async Task SavesBothTexts_AndReadsThemBack()
     {
         var (db, service, team, user) = await CreateAsync();

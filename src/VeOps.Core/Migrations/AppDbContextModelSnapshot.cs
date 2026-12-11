@@ -1376,6 +1376,10 @@ namespace VeOps.Core.Migrations
                     b.Property<DateTime?>("DeactivatedUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DefaultEventName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DefaultSessionIdentifier")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");

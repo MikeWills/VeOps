@@ -273,6 +273,19 @@ else
             </div>
         </form>
 
+        <div class="section-head" style="margin-top:28px;"><h2>Default event name</h2></div>
+        <form method="post" asp-page-handler="UpdateDefaultEventName">
+            <input type="hidden" name="TeamId" value="@Model.TeamId" />
+            <p class="session-sub">The event name on every session this app creates. Whoever creates sessions can type another first. Leave it empty to keep whatever your newest session has.</p>
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                <div class="field" style="max-width:360px;">
+                    <label for="defaultEventName">Event name</label>
+                    <input id="defaultEventName" name="eventName" type="text" maxlength="@TeamSettingsService.MaxEventNameLength" value="@Model.Team.DefaultEventName" />
+                </div>
+                <button type="submit" class="btn-primary btn-sm">Save</button>
+            </div>
+        </form>
+
         <div class="section-head" style="margin-top:28px;"><h2>Session text</h2></div>
         <form method="post" asp-page-handler="UpdateSessionText">
             <input type="hidden" name="TeamId" value="@Model.TeamId" />
