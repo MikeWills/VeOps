@@ -208,8 +208,8 @@ public class SingleSessionCreationServiceTests
     }
 
     [Theory]
-    [InlineData(RecurringRuleInput.MinDurationMinutes - 1)]
-    [InlineData(RecurringRuleInput.MaxDurationMinutes + 1)]
+    [InlineData(SessionSeriesService.MinDurationMinutes - 1)]
+    [InlineData(SessionSeriesService.MaxDurationMinutes + 1)]
     public async Task ALengthOutsideTheAllowedRange_IsRefused(int minutes)
     {
         var s = await CreateAsync();

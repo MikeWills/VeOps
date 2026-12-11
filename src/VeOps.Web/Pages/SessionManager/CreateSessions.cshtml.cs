@@ -12,8 +12,8 @@ using VeOps.Core.Ingestion;
 namespace VeOps.Web.Pages.SessionManager;
 
 /// <summary>
-/// Where anyone on a team makes sessions: one on a date, or a standing schedule ("the 3rd Tuesday at
-/// 6:30 PM"). <b>Open to every role</b>, like Availability, because the Sessions page's two buttons put
+/// Where anyone on a team makes sessions: one on a date, or a series made once ("the 3rd Tuesday at
+/// 6:30 PM, March through December"). <b>Open to every role</b>, like Availability, because the Sessions page's two buttons put
 /// this work in front of everyone who runs sessions rather than behind Team Settings, which is
 /// admin-only. Scoped to the teams the signed-in user works. See <c>docs/booking.md</c>.
 /// </summary>
@@ -24,14 +24,13 @@ public class CreateSessionsModel(
     SessionAccessScope accessScope,
     SingleSessionCreationService singleSession,
     ManualCandidateRefreshService manualRefresh,
-    RecurringSessionRuleService ruleService) : PageModel
+    SessionSeriesService seriesService) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public int? TeamId { get; set; }
 
     public IReadOnlyList<(int Id, string Name)> AvailableTeams { get; private set; } = [];
     public int? ResolvedTeamId { get; private set; }
-    public IReadOnlyList<RecurringSessionRule> Rules { get; private set; } = [];
     public string TimeZoneId { get; private set; } = "America/New_York";
     public bool ExamToolsConfigured { get; private set; }
 
@@ -91,7 +90,7 @@ public class CreateSessionsModel(
             {
                 SingleSessionOutcome.ExamToolsNotConfigured => "This team isn't connected to ExamTools yet, so a session can't be made.",
                 SingleSessionOutcome.InvalidLength =>
-                    $"A session runs {RecurringRuleInput.MinDurationMinutes} to {RecurringRuleInput.MaxDurationMinutes} minutes.",
+                    $"A session runs {SessionSeriesService.MinDurationMinutes} to {SessionSeriesService.MaxDurationMinutes} minutes.",
                 SingleSessionOutcome.InvalidTime => "That time doesn't exist on that date because the clocks change. Pick another time.",
                 SingleSessionOutcome.InThePast => "That time has already passed.",
                 SingleSessionOutcome.AlreadyThere => "ExamTools already has a session at that time, so nothing was made.",
@@ -106,57 +105,117 @@ public class CreateSessionsModel(
         return RedirectToPage(new { teamId = team.Id });
     }
 
-    /// <summary>Adds a schedule, or changes one when <paramref name="ruleId"/> is given. An unticked box posts nothing, so <paramref name="enabled"/> defaults to off, which is what unticked means.</summary>
-    public async Task<IActionResult> OnPostSaveRuleAsync(
-        int? ruleId, RecurrenceOrdinal ordinal, DayOfWeek weekday, string? startTime, int durationMinutes, int daysAhead, bool enabled)
+    /// <summary>The series being looked at before it is made; null when none is.</summary>
+    public SeriesPreview? Preview { get; private set; }
+
+    /// <summary>What was typed into the series form, so the preview can carry it to the confirm button and the form can refill.</summary>
+    public SeriesForm? Posted { get; private set; }
+
+    /// <summary>"3rd Tuesday at 6:30 PM", the heading over a preview.</summary>
+    public string PreviewHeading { get; private set; } = "";
+
+    public record SeriesForm(
+        RecurrenceOrdinal Ordinal, DayOfWeek Weekday, string StartTime, int DurationMinutes,
+        string FromDate, string ThroughDate, string? SessionIdentifier);
+
+    /// <summary>Shows the dates a series would make, and writes nothing. Making them is <see cref="OnPostCreateSeriesAsync"/>.</summary>
+    public async Task<IActionResult> OnPostPreviewSeriesAsync(
+        RecurrenceOrdinal ordinal, DayOfWeek weekday, string? startTime, int durationMinutes,
+        string? fromDate, string? throughDate, string? sessionIdentifier)
     {
         var auth = await AuthorizeAsync();
         if (auth is null) return Forbid();
-        var (user, team) = auth.Value;
+        var (_, team) = auth.Value;
 
-        if (!TimeOnly.TryParseExact(startTime?.Trim(), ["HH:mm", "HH:mm:ss", "H:mm"],
-                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time))
+        var form = new SeriesForm(ordinal, weekday, startTime?.Trim() ?? "", durationMinutes, fromDate?.Trim() ?? "", throughDate?.Trim() ?? "", sessionIdentifier);
+        if (!TryReadSeries(form, team, out var input))
         {
-            TempData["ErrorMessage"] = "Enter the start time as hours and minutes, like 18:30.";
+            TempData["ErrorMessage"] = "Choose a start time, and a first and last date.";
             return RedirectToPage(new { teamId = team.Id });
         }
 
-        var result = await ruleService.SaveAsync(
-            team.Id, new RecurringRuleInput(ruleId, ordinal, weekday, time.Hour * 60 + time.Minute, durationMinutes, daysAhead, enabled),
-            user.Id, HttpContext.RequestAborted);
-        SetRuleStatus(result, "Schedule saved.");
-        return RedirectToPage(new { teamId = team.Id });
+        await LoadAsync();
+        Posted = form;
+        PreviewHeading = SessionSeriesService.Describe(input.Ordinal, input.Weekday, input.StartMinuteOfDay);
+        Preview = await seriesService.PreviewAsync(team, input, HttpContext.RequestAborted);
+        if (Preview.Outcome != SeriesOutcome.Ok)
+        {
+            TempData["ErrorMessage"] = SeriesProblem(Preview.Outcome);
+            Preview = null;
+        }
+        else if (Preview.Dates.Count == 0)
+        {
+            TempData["ErrorMessage"] = "No session falls on that pattern between those dates, or every one has already passed.";
+            Preview = null;
+        }
+
+        return Page();
     }
 
-    public async Task<IActionResult> OnPostDeleteRuleAsync(int ruleId)
+    /// <summary>Makes every missing date of the series once, pulls them in, and is done. No job revisits it.</summary>
+    public async Task<IActionResult> OnPostCreateSeriesAsync(
+        RecurrenceOrdinal ordinal, DayOfWeek weekday, string? startTime, int durationMinutes,
+        string? fromDate, string? throughDate, string? sessionIdentifier)
     {
         var auth = await AuthorizeAsync();
         if (auth is null) return Forbid();
         var (user, team) = auth.Value;
 
-        var result = await ruleService.DeleteAsync(team.Id, ruleId, user.Id, HttpContext.RequestAborted);
-        SetRuleStatus(result, "Schedule removed. Sessions it already made were left alone.");
+        var form = new SeriesForm(ordinal, weekday, startTime?.Trim() ?? "", durationMinutes, fromDate?.Trim() ?? "", throughDate?.Trim() ?? "", sessionIdentifier);
+        if (!TryReadSeries(form, team, out var input))
+        {
+            TempData["ErrorMessage"] = "Choose a start time, and a first and last date.";
+            return RedirectToPage(new { teamId = team.Id });
+        }
+
+        var result = await seriesService.CreateAsync(team, input, user.Id, HttpContext.RequestAborted);
+        if (result.Created > 0)
+        {
+            // Bring them into VeOps now rather than at the next refresh.
+            await manualRefresh.RunAsync(team, HttpContext.RequestAborted);
+        }
+
+        if (result.Outcome == SeriesOutcome.Ok)
+        {
+            var skipped = result.AlreadyThere > 0 ? $" {result.AlreadyThere} already had a session and {(result.AlreadyThere == 1 ? "was" : "were")} left alone." : "";
+            TempData["StatusMessage"] = $"Created {result.Created} {(result.Created == 1 ? "session" : "sessions")}.{skipped}";
+            return RedirectToPage("/SessionManager/Index");
+        }
+
+        var made = result.Created > 0
+            ? $"{result.Created} {(result.Created == 1 ? "session was" : "sessions were")} made before it stopped, and {result.Remaining} {(result.Remaining == 1 ? "is" : "are")} left. Run the series again and it will skip the ones that exist. "
+            : "";
+        TempData["ErrorMessage"] = made + SeriesProblem(result.Outcome);
         return RedirectToPage(new { teamId = team.Id });
     }
 
-    private void SetRuleStatus(RecurringRuleResult result, string successMessage)
+    private static string SeriesProblem(SeriesOutcome outcome) => outcome switch
     {
-        if (result == RecurringRuleResult.Success)
+        SeriesOutcome.ExamToolsNotConfigured => "This team isn't connected to ExamTools yet, so sessions can't be made.",
+        SeriesOutcome.InvalidInput =>
+            $"Check the dates and length. The last date can't be before the first, the series can cover at most a year, and a session runs {SessionSeriesService.MinDurationMinutes} to {SessionSeriesService.MaxDurationMinutes} minutes.",
+        SeriesOutcome.NothingToCopy => "There's no online session to copy yet. Make one session in ExamTools by hand once, then try again.",
+        _ => "ExamTools didn't accept that. Try again in a minute."
+    };
+
+    private static bool TryReadSeries(SeriesForm form, Team team, out SeriesInput input)
+    {
+        input = null!;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (!TimeOnly.TryParseExact(form.StartTime, ["HH:mm", "HH:mm:ss", "H:mm"], culture, System.Globalization.DateTimeStyles.None, out var time)
+            || !DateOnly.TryParseExact(form.FromDate, "yyyy-MM-dd", culture, System.Globalization.DateTimeStyles.None, out var from)
+            || !DateOnly.TryParseExact(form.ThroughDate, "yyyy-MM-dd", culture, System.Globalization.DateTimeStyles.None, out var through))
         {
-            TempData["StatusMessage"] = successMessage;
-            return;
+            return false;
         }
 
-        TempData["ErrorMessage"] = result switch
-        {
-            RecurringRuleResult.Invalid =>
-                $"One of the schedule's values was out of range. A session runs {RecurringRuleInput.MinDurationMinutes} to "
-                + $"{RecurringRuleInput.MaxDurationMinutes} minutes, and it is made {RecurringRuleInput.MinDaysAhead} to "
-                + $"{RecurringRuleInput.MaxDaysAhead} days ahead.",
-            RecurringRuleResult.TooMany =>
-                $"A team can have at most {RecurringSessionRuleService.MaxRulesPerTeam} schedules. Remove one first.",
-            _ => "That schedule couldn't be found. It may have been removed already."
-        };
+        // The box starts as the team's default, so what it posts is what was chosen, blank included. Only a
+        // team with no default and an empty box means "not chosen", which keeps the copied session's.
+        var identifier = string.IsNullOrWhiteSpace(form.SessionIdentifier) && string.IsNullOrWhiteSpace(team.DefaultSessionIdentifier)
+            ? null
+            : form.SessionIdentifier ?? "";
+        input = new SeriesInput(form.Ordinal, form.Weekday, time.Hour * 60 + time.Minute, form.DurationMinutes, from, through, identifier);
+        return true;
     }
 
     /// <summary>The signed-in user and the team they are writing to; null when they may not act on that team.</summary>
@@ -188,7 +247,6 @@ public class CreateSessionsModel(
         DefaultSessionIdentifier = team.DefaultSessionIdentifier;
         VecOptions = await dbContext.Vecs.AsNoTracking().Where(v => v.ExamToolsCode != null).OrderBy(v => v.Name)
             .Select(v => new ValueTuple<string, string>(v.ExamToolsCode!, v.Name)).ToListAsync(HttpContext.RequestAborted);
-        Rules = await ruleService.ListAsync(teamId, HttpContext.RequestAborted);
         TimeZoneId = await dbContext.TeamBookingSettings.AsNoTracking()
             .Where(s => s.TeamId == teamId).Select(s => s.TimeZoneId)
             .FirstOrDefaultAsync(HttpContext.RequestAborted) ?? "America/New_York";

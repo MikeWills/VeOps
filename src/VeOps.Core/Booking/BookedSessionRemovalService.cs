@@ -21,8 +21,8 @@ public record BookedSessionRemovalResult(int Removed, int LeftAlone, int Failed)
 /// someone else's as far as the app can prove, and is left.</item>
 /// <item>Never when a candidate has registered (the feed's applicant count), and never once the
 /// start has passed.</item>
-/// <item>Never one another booking or a recurring-session date still needs: sessions at that start must
-/// outnumber the other approved bookings and recurring dates there, and of the spares the one with no
+/// <item>Never one another booking still needs: sessions at that start must
+/// outnumber the other approved bookings there, and of the spares the one with no
 /// registrations goes.</item>
 /// <item>A session already gone from ExamTools is simply recorded as done.</item>
 /// </list>
@@ -72,12 +72,10 @@ public class BookedSessionRemovalService(
             return new BookedSessionRemovalResult(0, 0, pending.Count);
         }
 
-        // Who else needs a session at each start: other approved bookings and recurring dates.
+        // Who else needs a session at each start: other approved bookings.
         var needed = (await dbContext.BookingRequestSlots
                 .Where(s => s.BookingRequest.TeamId == team.Id && s.Status == Entities.BookingSlotStatus.Approved)
                 .Select(s => s.StartUtc).ToListAsync(cancellationToken))
-            .Concat(await dbContext.RecurringSessionOccurrences
-                .Where(o => o.Rule.TeamId == team.Id).Select(o => o.StartUtc).ToListAsync(cancellationToken))
             .GroupBy(ExamToolsSessionTemplate.Minute).ToDictionary(g => g.Key, g => g.Count());
 
         var removed = 0;
@@ -110,7 +108,7 @@ public class BookedSessionRemovalService(
 
             if (atStart.Count <= needed.GetValueOrDefault(start))
             {
-                await CloseOutAsync(team, slot, now, "Another booking or recurring session uses the session at this time, so it was not removed.", cancellationToken);
+                await CloseOutAsync(team, slot, now, "Another booking uses the session at this time, so it was not removed.", cancellationToken);
                 leftAlone++;
                 continue;
             }

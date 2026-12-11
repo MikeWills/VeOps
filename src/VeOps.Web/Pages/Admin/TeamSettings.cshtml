@@ -244,7 +244,7 @@ else
         <div class="section-head" style="margin-top:28px;"><h2>Default VEC</h2></div>
         <form method="post" asp-page-handler="UpdateDefaultVec">
             <input type="hidden" name="TeamId" value="@Model.TeamId" />
-            <p class="session-sub">Which VEC the sessions this app creates are for, including booked and recurring ones. Each is copied from your newest session <b>for that VEC</b>, so its fee, seats and texts come with it. If your team has never run one for that VEC, make one in ExamTools by hand first; until then nothing is created. Left on "Same as the newest session", it copies whatever your newest session is.</p>
+            <p class="session-sub">Which VEC the sessions this app creates are for, including booked ones and a series. Each is copied from your newest session <b>for that VEC</b>, so its fee, seats and texts come with it. If your team has never run one for that VEC, make one in ExamTools by hand first; until then nothing is created. Left on "Same as the newest session", it copies whatever your newest session is.</p>
             <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
                 <div class="field" style="max-width:260px;">
                     <label for="vecCode">VEC</label>
@@ -377,41 +377,6 @@ else
             {
                 <p class="session-sub"><a asp-page="/Admin/TeamSettings" asp-route-teamId="@Model.TeamId" asp-route-findLocations="true">Find locations in ExamTools</a></p>
             }
-        }
-
-        @if (Model.BookingSettings is { } scheduleZone)
-        {
-            <div class="section-head" style="margin-top:28px;"><h2>Recurring sessions</h2></div>
-            <p class="session-sub">
-                Creates each coming session in ExamTools for you, about every 5 minutes, by copying your team's newest session
-                (title, fee, VEC, seats, and the texts above) with the schedule's date, time and length. A date is made once:
-                changing or removing a schedule never changes a session that already exists, and a session you delete in
-                ExamTools stays deleted. Times are read in <b>@scheduleZone.TimeZoneId</b>, set under Candidate booking.
-            </p>
-            @foreach (var rule in Model.RecurringRules)
-            {
-                <p class="session-sub" style="margin:14px 0 0;"><b>@RecurringSessionRuleService.Describe(rule.Ordinal, rule.Weekday, rule.StartMinuteOfDay)</b> &middot; @(rule.Enabled ? "on" : "off")</p>
-                <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:4px;">
-                    <form method="post" asp-page-handler="SaveRecurringRule" style="display:contents;">
-                        <input type="hidden" name="TeamId" value="@Model.TeamId" />
-                        <input type="hidden" name="ruleId" value="@rule.Id" />
-                        @await Html.PartialAsync("_RecurringRuleFields", rule)
-                        <button type="submit" class="btn-secondary btn-sm">Save</button>
-                    </form>
-                    <form method="post" asp-page-handler="DeleteRecurringRule" style="display:contents;">
-                        <input type="hidden" name="TeamId" value="@Model.TeamId" />
-                        <input type="hidden" name="ruleId" value="@rule.Id" />
-                        <button type="submit" class="icon-action" title="Remove this schedule" aria-label="Remove this schedule"><i class="bi bi-trash" aria-hidden="true"></i></button>
-                    </form>
-                </div>
-            }
-            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px; margin-top:12px;">
-                <form method="post" asp-page-handler="SaveRecurringRule" style="display:contents;">
-                    <input type="hidden" name="TeamId" value="@Model.TeamId" />
-                    @await Html.PartialAsync("_RecurringRuleFields", new RecurringSessionRule())
-                    <button type="submit" class="btn-primary btn-sm">Add schedule</button>
-                </form>
-            </div>
         }
 
         <div class="section-head" style="margin-top:28px;"><h2>ARRL session listing</h2></div>

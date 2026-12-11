@@ -27,7 +27,7 @@ namespace VeOps.Web.Pages.Admin;
 [RemembersFilters]
 public class TeamSettingsModel(
     AppDbContext dbContext, UserManager<User> userManager, AdminAccessScope adminAccessScope,
-    TeamSettingsService teamSettingsService, RecurringSessionRuleService recurringRuleService,
+    TeamSettingsService teamSettingsService,
     TeamLocationService locationService) : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -60,9 +60,6 @@ public class TeamSettingsModel(
 
     /// <summary>The VECs that carry an ExamTools code, for the default-VEC picker.</summary>
     public IReadOnlyList<(string Code, string Name)> VecOptions { get; private set; } = [];
-
-    /// <summary>The team's recurring-session schedules (#580, Phase 3).</summary>
-    public IReadOnlyList<RecurringSessionRule> RecurringRules { get; private set; } = [];
 
     /// <summary>US zones a team can pick. The list is a convenience, not the validation: the service accepts any real zone.</summary>
     public static readonly string[] BookingTimeZones =
@@ -108,7 +105,6 @@ public class TeamSettingsModel(
         TeamId = Team.Id;
         EmailSettings = await dbContext.EmailSettings.FirstOrDefaultAsync(e => e.TeamId == Team.Id);
         BookingSettings = await teamSettingsService.GetBookingSettingsAsync(Team.Id, HttpContext.RequestAborted);
-        RecurringRules = await recurringRuleService.ListAsync(Team.Id, HttpContext.RequestAborted);
         VecOptions = await dbContext.Vecs.AsNoTracking().Where(v => v.ExamToolsCode != null).OrderBy(v => v.Name)
             .Select(v => new ValueTuple<string, string>(v.ExamToolsCode!, v.Name)).ToListAsync(HttpContext.RequestAborted);
         SavedLocations = await dbContext.TeamLocations.AsNoTracking().Where(l => l.TeamId == Team.Id).OrderBy(l => l.Name).ToListAsync();
@@ -247,62 +243,6 @@ public class TeamSettingsModel(
             auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "Booking settings updated.");
         return RedirectToPage(new { teamId = auth.Value.Team.Id });
-    }
-
-    /// <summary>
-    /// Adds a recurring-session schedule, or changes one when <paramref name="ruleId"/> is given. The time
-    /// arrives as the browser's <c>HH:mm</c>; an unticked checkbox posts nothing, so <paramref name="enabled"/>
-    /// defaults to off — which is exactly what an unticked box means.
-    /// </summary>
-    public async Task<IActionResult> OnPostSaveRecurringRuleAsync(
-        int? ruleId, RecurrenceOrdinal ordinal, DayOfWeek weekday, string? startTime, int durationMinutes, int daysAhead, bool enabled)
-    {
-        var auth = await AuthorizeAsync();
-        if (auth is null) return Forbid();
-
-        if (!TimeOnly.TryParseExact(startTime?.Trim(), ["HH:mm", "HH:mm:ss", "H:mm"],
-                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time))
-        {
-            TempData["ErrorMessage"] = "Enter the start time as hours and minutes, like 18:30.";
-            return RedirectToPage(new { teamId = auth.Value.Team.Id });
-        }
-
-        var result = await recurringRuleService.SaveAsync(
-            auth.Value.Team.Id,
-            new RecurringRuleInput(ruleId, ordinal, weekday, time.Hour * 60 + time.Minute, durationMinutes, daysAhead, enabled),
-            auth.Value.User.Id, CancellationToken.None);
-        SetRecurringStatus(result, "Schedule saved.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
-    }
-
-    public async Task<IActionResult> OnPostDeleteRecurringRuleAsync(int ruleId)
-    {
-        var auth = await AuthorizeAsync();
-        if (auth is null) return Forbid();
-
-        var result = await recurringRuleService.DeleteAsync(auth.Value.Team.Id, ruleId, auth.Value.User.Id, CancellationToken.None);
-        SetRecurringStatus(result, "Schedule removed. Sessions it already made were left alone.");
-        return RedirectToPage(new { teamId = auth.Value.Team.Id });
-    }
-
-    private void SetRecurringStatus(RecurringRuleResult result, string successMessage)
-    {
-        if (result == RecurringRuleResult.Success)
-        {
-            TempData["StatusMessage"] = successMessage;
-            return;
-        }
-
-        TempData["ErrorMessage"] = result switch
-        {
-            RecurringRuleResult.Invalid =>
-                $"One of the schedule's values was out of range. A session runs {RecurringRuleInput.MinDurationMinutes} to "
-                + $"{RecurringRuleInput.MaxDurationMinutes} minutes, and it is made {RecurringRuleInput.MinDaysAhead} to "
-                + $"{RecurringRuleInput.MaxDaysAhead} days ahead.",
-            RecurringRuleResult.TooMany =>
-                $"A team can have at most {RecurringSessionRuleService.MaxRulesPerTeam} schedules. Remove one first.",
-            _ => "That schedule couldn't be found. It may have been removed already."
-        };
     }
 
     public async Task<IActionResult> OnPostUpdateVeEmailAsync(bool veEmailSubscriptionsEnabled)

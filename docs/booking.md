@@ -63,11 +63,9 @@ that change how this is built:
 2. **Phase 2** — create the session in ExamTools on approval (built, see "Creating the session" below);
    also in-person sessions (#575) through a saved team location, the lead's call sign, and removing the session
    when a booking is cancelled (all built — see "Follow-ups to Phase 2" below).
-3. **Phase 3** — recurring sessions (was #518): a per-team rule such as "3rd Tuesday" generates dated
-   sessions, one create per date, through Phase 2's create path. Not the same as Phase 1's optional
-   "repeat this window for N weeks", which only copies availability rows. Open: where the rule
-   lives, how far ahead to create, what happens to generated sessions when the rule changes. **Built** — see
-   "Recurring sessions (Phase 3)" below for the answers.
+3. **Phase 3** — recurring sessions (was #518): first built as standing per-team rules a job worked on,
+   then **replaced on 2026-12-11** by a series made once between two dates. See "A series of sessions,
+   made once" below.
 
 ## Data model and its migration (PR 1)
 
@@ -342,7 +340,7 @@ Three things the first version of Phase 2 left out, built together because each 
   more). Adding the call sign is the whole fix: the next pass creates it and clears the note. The note shows on the
   Sessions page under **Approved bookings**. The Availability page already warns up front when a window's lead has no
   resolvable call sign.
-- **Recurring sessions have no lead**, so they keep the call sign of the session they copy, as before.
+- **A series has no lead**, so its sessions keep the call sign of the session they copy, as before.
 
 ### Cancelling a booking
 
@@ -360,7 +358,7 @@ Three things the first version of Phase 2 left out, built together because each 
     cannot prove it made it;
   - **never** when a candidate has registered, **or when the feed gives no applicant count** (only an explicit `0` counts as
     none), and never once the start has passed;
-  - never one another approved booking or a recurring-session date still needs, and **only when exactly one session is at
+  - never one another approved booking still needs, and **only when exactly one session is at
     that start**. ExamTools returns no id for what this app creates, so with several sessions at one minute there is no
     proof which is ours, and "delete the spare" could remove one a person made by hand; those are left, with a note;
   - slots that already had a session when `ExamToolsSessionAdopted` was added were backfilled as adopted: their origin is
@@ -394,53 +392,51 @@ Three things the first version of Phase 2 left out, built together because each 
 delete call and the field mapping were checked against what ExamTools returns for existing data, but a create *with a
 location* has not been run against examtools.dev yet — that is for manual testing there, never exam.tools or alpha.
 
-## Recurring sessions (Phase 3)
+## A series of sessions, made once (2026-12-11; replaced Phase 3's standing rules)
 
-A team keeps up to ten **schedules** on Team Settings → *Recurring sessions*: "3rd Tuesday at 6:30 PM, 90 minutes,
-make them 60 days ahead", on or off. The Worker's pipeline (`TeamPipeline`, step `RecurringSessionCreation`, right
-after `BookedSessionCreation`, team-wide only) creates each coming date in ExamTools through the **same path an
-approved booking uses** — `ExamToolsSessionTemplate` (copy the newest session, send only the form's own fields, the
-team's two standard texts win over the copied ones) — so the two cannot drift on which fields they send. Answers to
-the questions Phase 3 was left with:
+Phase 3 built **standing rules** — "3rd Tuesday at 6:30 PM, 60 days ahead" — that a pipeline step
+(`RecurringSessionCreation`) kept working on every few minutes. Mike, after using it: *"What I want is for
+you to create 10, in this case, or 12 sessions, and that's it. I don't want a job to continuously be
+recreating new sessions all the time."* He also wanted the span chosen by date (*"a start date of March 1st
+through December 31st because I don't want more than 1 year of sessions at a time"*) rather than a
+look-ahead. So the rules, the pipeline step, both screens that edited them and their two tables
+(`RecurringSessionRules`, `RecurringSessionOccurrences`, dropped by `DropRecurringSessionRules`) are gone.
+**Any rule saved before this lost its definition; sessions it had already made are ordinary ExamTools
+sessions and were not touched.**
 
-- **Where the rule lives:** `RecurringSessionRules` (team, ordinal 1st–4th or last, weekday, start minute of day,
-  length, look-ahead days, enabled). Wall-clock in `TeamBookingSettings.TimeZoneId`, like an availability window,
-  so 6:30 PM stays 6:30 PM across a daylight-saving change (`RecurrenceCalculator`, pinned by test, including the
-  non-existent 2:30 AM on spring-forward morning, which moves to the next hour instead of throwing).
-- **How far ahead:** per rule, 7–180 days, default 60. Only future starts inside that window are made, never the
-  past, so a new rule does not backfill and never fills a year of ExamTools at once.
-- **Retry safety:** ExamTools returns no id for a session it made, so `RecurringSessionOccurrences` (unique on rule +
-  start, saved right after each create) records every date dealt with, and the team's session list is read first so
-  a crash between "ExamTools accepted it" and "recorded" adopts what is there instead of creating it twice.
-  A refusal records nothing, stops the pass, and the next pass retries.
-- **One session per start, however many rules name it.** A start already in ExamTools — by hand, from an approved
-  booking, or made earlier in the same pass for another rule — is adopted. Different from Phase 2 on purpose: two
-  candidates can share a time with two leads; two *schedules* on one start is a duplicated schedule.
-- **What happens when a rule changes:** nothing happens to sessions already made. A rule is a recipe, not an owner:
-  they have registrants on them, and this app has no ExamTools delete or edit. Editing the *time* of a rule makes
-  the new start for the coming dates and leaves the old one where it is (remove it in ExamTools); disabling stops
-  further creation; removing a rule forgets its recorded dates, so a rule recreated later would re-adopt any
-  session still in ExamTools at those starts. A date recorded as done is never made again, so **a session deleted
-  in ExamTools on purpose stays deleted**.
-- **Audit:** `TeamRecurringRuleSaved` / `TeamRecurringRuleDeleted` (who changed a schedule) and
-  `RecurringSessionCreated` (the app, no user, one per date created or adopted).
+`SessionSeriesService` (Create sessions → *A series of sessions*) takes a pattern (ordinal, weekday, start
+time, length) and a **first and last date**, and works in two steps because ExamTools has no undo this app can
+offer:
 
-**Limits, stated so nobody finds them by surprise:** like Phase 2, the new session is a copy of the team's *newest*
-session, so the lead call sign, title, VEC and fee are that session's (a team whose newest session is ARRL gets ARRL
-sessions at ARRL's fee) and a team with no session at all has nothing to copy, so creates nothing until one exists.
-Online sessions only (in-person via a saved location, #575, is still not built). A booking approved at a schedule's
-start shares the schedule's session rather than getting a second one (Phase 2 adopts what is there).
+1. **Show the dates** (`PreviewAsync`) lists what would be made, marking any start already in ExamTools, and
+   writes nothing.
+2. **Create** (`CreateAsync`) makes each missing date through the same copy-the-newest-**online**-session path
+   as every other create (`ExamToolsSessionTemplate`), pulls them in at once like a single session, and is done.
+   Nothing is remembered and no job revisits it.
+
+Rules it keeps: the span is at most 366 days (`MaxSpanDays`); past dates are never made; a start already in
+ExamTools to the minute is left alone, so running it twice, or over sessions made by hand, makes no duplicates;
+the first refusal stops the run and reports how many were made and how many are left (run it again and the made
+ones are skipped). Times are wall-clock in `TeamBookingSettings.TimeZoneId` (`RecurrenceCalculator`, pinned by
+test, including the skipped hour on spring-forward morning). The session identifier works as for a single session.
+Audit: `SessionCreatedBySeries`, one per session, with the user who pressed the button.
+
+**What was traded away:** a session deleted in ExamTools on purpose used to stay deleted, because the rule
+recorded the date. A series has no memory, so running the same range again recreates it. And
+`BookedSessionRemovalService` no longer counts recurring dates when deciding whether another need still uses a
+session at a start: a series session is just a session now, so cancelling a booking whose session shares that
+start can remove it. A booking approved at a start the series already made adopts the session instead, and an
+adopted session is never removed.
 
 ## Where sessions are made from (2026-12-08)
 
 Mike, after the booking stack shipped: *"I have to go all over the place to find this stuff."* The
 Sessions page now has two buttons, **Add open times** (the Availability page) and **Create sessions**
-(`SessionManager/CreateSessions`). The second holds a one-session form and the team's recurring
-schedules, the same list Team Settings shows, so either place edits the same rows.
+(`SessionManager/CreateSessions`). The second holds a one-session form and the series form (a pattern between two dates, made once).
 
 **Open to every role, TeamLeads included** (*"Anyone can create these"*), scoped to the teams the user
 works (`SessionAccessScope.CanView`) like Availability. This widens who can write to the shared
-ExamTools: before, only admins could add a recurring schedule. A one-off session is made by
+ExamTools: before, only admins could set up recurring sessions. A one-off session is made by
 `SingleSessionCreationService` through the same copy-the-newest-**online**-session template as the other
 two paths. It refuses a start already in ExamTools (double-click, or two people asking for the same
 time), a past time, a time inside a clock change's skipped hour, and a length outside 5 to 480 minutes.
@@ -451,13 +447,13 @@ the already-there check stops a duplicate.
 
 Mike: *"how do I pick which VEC I'm using? I'd like to default it. When creating a new session on ET."*
 `Team.DefaultSessionVecCode` (Team Settings, "Default VEC") holds an ExamTools `vec` code, validated
-against the VECs table. Every creation path (booked, recurring, one-off) then copies the newest session
+against the VECs table. Every creation path (booked, series, one-off) then copies the newest session
 **for that VEC** rather than the newest session, so the fee, seats and texts that go with a VEC come
 along instead of being mixed with another's. The one-off form on Create sessions has its own VEC picker,
 preselected to the team default, which wins for that session.
 
 **What it costs:** a team that has never run a session for a VEC has nothing of that VEC's to copy, so
-nothing is created for it (a note on a booking, a "failed" count on a recurring pass, a message on the
+nothing is created for it (a note on a booking, a message on a series, a message on the
 form) until someone makes one in ExamTools by hand. Reads back at most 8 recent definitions. Left unset,
 behavior is unchanged.
 
