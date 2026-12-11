@@ -284,7 +284,7 @@ else
                 <input type="hidden" name="Tab" value="@Model.ActiveTab" />
                 <p class="session-sub">The event name on every session this app creates. Whoever creates sessions can type another first. Leave it empty to keep whatever your newest session has.</p>
                 <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
-                    <div class="field" style="max-width:360px;">
+                    <div class="field" style="width:1080px; max-width:100%;">
                         <label for="defaultEventName">Event name</label>
                         <input id="defaultEventName" name="eventName" type="text" maxlength="@TeamSettingsService.MaxEventNameLength" value="@Model.Team.DefaultEventName" />
                     </div>

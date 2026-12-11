@@ -56,10 +56,9 @@ else
                     <label for="sessionIdentifier">Session identifier</label>
                     <input id="sessionIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@Model.DefaultSessionIdentifier" placeholder="optional" />
                 </div>
-                <div class="field" style="max-width:170px;">
-                    <label for="maxParticipants">Maximum participants</label>
+                <div class="field" style="max-width:270px;">
+                    <label for="maxParticipants">Maximum participants (0 is no limit)</label>
                     <input id="maxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" placeholder="same as newest" />
-                    <span class="session-sub">0 is no limit</span>
                 </div>
                 <div class="field" style="max-width:220px;">
                     <label for="vecCode">VEC</label>
@@ -131,10 +130,9 @@ else
                     <label for="seriesIdentifier">Session identifier</label>
                     <input id="seriesIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@(form is null ? Model.DefaultSessionIdentifier : form.SessionIdentifier)" placeholder="optional" />
                 </div>
-                <div class="field" style="max-width:170px;">
-                    <label for="seriesMaxParticipants">Maximum participants</label>
+                <div class="field" style="max-width:270px;">
+                    <label for="seriesMaxParticipants">Maximum participants (0 is no limit)</label>
                     <input id="seriesMaxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" value="@form?.MaxParticipants" placeholder="same as newest" />
-                    <span class="session-sub">0 is no limit</span>
                 </div>
                 <div class="field" style="max-width:220px;">
                     <label for="seriesVecCode">VEC</label>
