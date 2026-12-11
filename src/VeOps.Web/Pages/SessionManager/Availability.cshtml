@@ -27,6 +27,22 @@
 else
 {
     <div class="ve-panel">
+        <h2>Booking link</h2>
+        @if (Model.BookingUrl is { } bookingUrl)
+        {
+            <p class="session-sub">Share this with candidates. They pick from the hours below.</p>
+            <p>
+                <a href="@bookingUrl" class="mono">@bookingUrl</a>
+                <partial name="_CopyButton" model='new VeOps.Web.CopyButton(bookingUrl, "booking link")' />
+            </p>
+        }
+        else
+        {
+            <p class="session-sub">There is no booking link yet. It needs this team's ExamTools code, which is set in Team Settings.</p>
+        }
+    </div>
+
+    <div class="ve-panel">
         <h2>Add hours</h2>
         <p class="session-sub">
             When a lead can run exams. These are your hours unless you are an admin entering someone else's. Two leads
