@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Authorization;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
+using VeOps.Core.Jobs;
 using VeOps.Core.Messaging;
 using VeOps.Core.Navigation;
 using VeOps.Core.Payments;
@@ -36,6 +37,7 @@ public class ApplicantStatusModel(
     SessionAccessScope accessScope,
     NavBadgeCountService badgeCounts,
     MessageThresholdService thresholds,
+    JobScheduleService jobSchedule,
     TimeProvider timeProvider) : PageModel
 {
     internal const int RecentlyIssuedWindowDays = 7;
@@ -83,9 +85,15 @@ public class ApplicantStatusModel(
     public IReadOnlyList<PendingRow> Pending { get; private set; } = [];
     public IReadOnlyList<RecentlyIssuedRow> RecentlyIssued { get; private set; } = [];
 
+    /// <summary>When the system next looks for updates, for the line under the title.</summary>
+    public NextCheck NextCheck { get; private set; } = new(null, default, "");
+
     public async Task OnGetAsync()
     {
         var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        NextCheck = new NextCheck(
+            await jobSchedule.GetStatusAsync(JobSchedules.UlsWatcher, HttpContext.RequestAborted),
+            timeProvider.GetUtcNow().UtcDateTime, "Next FCC check");
 
         AvailableTeams = await accessScope.GetAvailableTeamsAsync(dbContext, user);
 

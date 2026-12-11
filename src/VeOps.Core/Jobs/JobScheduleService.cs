@@ -110,6 +110,10 @@ public class JobScheduleService(AppDbContext dbContext, IConfiguration configura
             .ToList();
     }
 
+    /// <summary>One job's schedule, or null when no job of that name is on the schedule.</summary>
+    public async Task<JobScheduleStatus?> GetStatusAsync(string jobName, CancellationToken cancellationToken) =>
+        (await GetStatusesAsync(cancellationToken)).FirstOrDefault(s => s.Descriptor.JobName == jobName);
+
     private JobScheduleStatus BuildAnchored(
         JobScheduleDescriptor descriptor,
         Entities.SystemSettings? settings,

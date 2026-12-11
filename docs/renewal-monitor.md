@@ -274,3 +274,5 @@ The remove modals are emitted from `AllRows`, covering both tables.
 - Nothing notifies. If a digest is ever wanted, the existing `PaymentExpirationNotice` pattern (which
   mails the Session Manager rather than the subject) is the precedent to copy — and note that a
   watched license has **no contact details at all**, by design.
+
+The page shows **Next license check** under its title: the `LicenseWatch` job's next slot from `JobScheduleService`, the same figure the admin Job Schedule page reports (so it follows the ULS watcher's settings). "Due now" means the current slot has not had a successful run and the job catches up within the hour.

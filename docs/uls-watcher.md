@@ -192,3 +192,5 @@ ExamTools whether this endpoint is supported, and at what polling rate, is still
 see [issue #194](https://github.com/MikeWills/VeOps/issues/194). If the answer is
 "internal, please don't", the fallback is FCC's files, recoverable from
 git history.
+
+Applicant Status shows **Next FCC check** under its title: the `UlsWatcher` job's next slot from `JobScheduleService`, the same figure the admin Job Schedule page reports. "Due now" means the current slot has not had a successful run and the job catches up within the hour.
