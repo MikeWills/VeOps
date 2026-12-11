@@ -66,6 +66,7 @@ public class TeamConfiguration : IEntityTypeConfiguration<Team>
         // See EncryptedStringConverter's remarks and TeamSecretsMigrationService for existing data.
         b.Property(t => t.ExamToolsPassword).HasConversion(encryptedString);
         b.Property(t => t.DefaultSessionVecCode).HasMaxLength(100);
+        b.Property(t => t.DefaultSessionIdentifier).HasMaxLength(100);
         b.Property(t => t.ZoomClientSecret).HasConversion(encryptedString);
         b.Property(t => t.SquareAccessToken).HasConversion(encryptedString);
         b.Property(t => t.SquareWebhookSignatureKey).HasConversion(encryptedString);

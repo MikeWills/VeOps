@@ -260,6 +260,19 @@ else
             </div>
         </form>
 
+        <div class="section-head" style="margin-top:28px;"><h2>Default session identifier</h2></div>
+        <form method="post" asp-page-handler="UpdateDefaultSessionIdentifier">
+            <input type="hidden" name="TeamId" value="@Model.TeamId" />
+            <p class="session-sub">Goes in ExamTools' "Session Identifier" box on every session this app creates, such as whose session it is. Whoever makes a single session by hand can change it first. Leave it empty to keep whatever your newest session has.</p>
+            <div class="filters" style="align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                <div class="field" style="max-width:260px;">
+                    <label for="sessionIdentifier">Session identifier</label>
+                    <input id="sessionIdentifier" name="sessionIdentifier" type="text" maxlength="@TeamSettingsService.MaxSessionIdentifierLength" value="@Model.Team.DefaultSessionIdentifier" />
+                </div>
+                <button type="submit" class="btn-primary btn-sm">Save</button>
+            </div>
+        </form>
+
         <div class="section-head" style="margin-top:28px;"><h2>Session text</h2></div>
         <form method="post" asp-page-handler="UpdateSessionText">
             <input type="hidden" name="TeamId" value="@Model.TeamId" />

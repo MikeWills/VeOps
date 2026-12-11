@@ -34,6 +34,33 @@ public class SessionTextSettingsTests
     }
 
     [Fact]
+    public async Task TheDefaultSessionIdentifier_IsSavedTrimmed_AndBlankClearsIt()
+    {
+        var (db, service, team, user) = await CreateAsync();
+
+        Assert.Equal(TeamActionResult.Success,
+            await service.UpdateDefaultSessionIdentifierAsync(team.Id, "  KM6Z  ", user.Id, CancellationToken.None));
+        Assert.Equal("KM6Z", (await db.Teams.SingleAsync()).DefaultSessionIdentifier);
+
+        Assert.Equal(TeamActionResult.Success,
+            await service.UpdateDefaultSessionIdentifierAsync(team.Id, "   ", user.Id, CancellationToken.None));
+        Assert.Null((await db.Teams.SingleAsync()).DefaultSessionIdentifier);
+    }
+
+    [Fact]
+    public async Task ATooLongDefaultSessionIdentifier_IsRefused_AndNothingChanges()
+    {
+        var (db, service, team, user) = await CreateAsync();
+        await service.UpdateDefaultSessionIdentifierAsync(team.Id, "KM6Z", user.Id, CancellationToken.None);
+
+        var result = await service.UpdateDefaultSessionIdentifierAsync(
+            team.Id, new string('x', TeamSettingsService.MaxSessionIdentifierLength + 1), user.Id, CancellationToken.None);
+
+        Assert.Equal(TeamActionResult.InvalidSessionIdentifier, result);
+        Assert.Equal("KM6Z", (await db.Teams.SingleAsync()).DefaultSessionIdentifier);
+    }
+
+    [Fact]
     public async Task SavesBothTexts_AndReadsThemBack()
     {
         var (db, service, team, user) = await CreateAsync();
