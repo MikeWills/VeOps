@@ -58,7 +58,7 @@ else
                 </div>
                 <div class="field" style="max-width:270px;">
                     <label for="maxParticipants">Maximum participants (0 is no limit)</label>
-                    <input id="maxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" placeholder="same as newest" />
+                    <input id="maxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" value="@Model.DefaultMaxParticipants" placeholder="same as newest" />
                 </div>
                 <div class="field" style="max-width:220px;">
                     <label for="vecCode">VEC</label>
@@ -132,7 +132,7 @@ else
                 </div>
                 <div class="field" style="max-width:270px;">
                     <label for="seriesMaxParticipants">Maximum participants (0 is no limit)</label>
-                    <input id="seriesMaxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" value="@form?.MaxParticipants" placeholder="same as newest" />
+                    <input id="seriesMaxParticipants" name="maxParticipants" type="number" min="0" max="@SessionSeriesService.MaxParticipantsCeiling" value="@(form is null ? Model.DefaultMaxParticipants : form.MaxParticipants)" placeholder="same as newest" />
                 </div>
                 <div class="field" style="max-width:220px;">
                     <label for="seriesVecCode">VEC</label>

@@ -1380,6 +1380,9 @@ namespace VeOps.Core.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("DefaultMaxParticipants")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("DefaultSessionIdentifier")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");

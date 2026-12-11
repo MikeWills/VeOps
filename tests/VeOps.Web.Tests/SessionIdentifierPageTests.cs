@@ -62,6 +62,28 @@ public class SessionIdentifierPageTests
     }
 
     [Fact]
+    public async Task CreateSessions_StartsWithTheTeamsDefaultMaximum_AndTeamSettingsShowsIt()
+    {
+        using var factory = new WebAppFactory();
+        await SetDefaultAsync(factory, null);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Teams.SingleAsync(t => t.Id == factory.Seeded.TeamId)).DefaultMaxParticipants = 37;
+            await db.SaveChangesAsync();
+        }
+
+        using var client = factory.CreateClientAs(UserRole.SystemAdmin);
+
+        var create = await client.GetStringAsync($"/SessionManager/CreateSessions?teamId={factory.Seeded.TeamId}");
+        var settings = await client.GetStringAsync($"/Admin/TeamSettings?teamId={factory.Seeded.TeamId}&tab=sessions");
+
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(create, "name=\"maxParticipants\"[^>]*value=\"37\"|value=\"37\"[^>]*name=\"maxParticipants\"").Count);
+        Assert.Contains("Default maximum participants", settings);
+        Assert.Contains("value=\"37\"", settings);
+    }
+
+    [Fact]
     public async Task TeamSettings_ShowsTheDefaultIdentifierField_WithWhatIsSaved()
     {
         using var factory = new WebAppFactory();

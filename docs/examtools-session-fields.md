@@ -32,7 +32,7 @@ participants and the session identifier were added.
 | `prereg_required` | Registration must happen first (inferred) | Copied |
 | `invite_only` | Not publicly listed (inferred) | Copied |
 | `no_pin` | Skips the 4-digit PIN (inferred) | Copied |
-| **`max_participants`** | **Seat limit. `0` appears to mean no limit** (sample definitions carry `0`; not confirmed) | **Create sessions: Maximum participants; empty keeps the copied value** |
+| **`max_participants`** | **Seat limit. `0` appears to mean no limit** (sample definitions carry `0`; not confirmed) | **Create sessions: Maximum participants; empty falls back to the team default (Team Settings → Sessions), then the copied value** |
 | `elements` | Exam elements offered (array) | Copied |
 | `test_fee` | Exam fee, dollars | Copied |
 | `city`, `state`, `zip` | Place, for in-person | Copied; from the saved location when one is applied |

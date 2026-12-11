@@ -238,6 +238,17 @@ public class TeamSettingsModel(
         return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 
+    public async Task<IActionResult> OnPostUpdateDefaultMaxParticipantsAsync(int? maxParticipants)
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        var result = await teamSettingsService.UpdateDefaultMaxParticipantsAsync(
+            auth.Value.Team.Id, maxParticipants, auth.Value.User.Id, CancellationToken.None);
+        SetStatus(result, "Default maximum participants saved.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
+    }
+
     public async Task<IActionResult> OnPostUpdateSessionTextAsync(string? publicNotes, string? applicantNotes)
     {
         var auth = await AuthorizeAsync();
@@ -477,6 +488,8 @@ public class TeamSettingsModel(
 
             TeamActionResult.InvalidVec => "That isn't one of the VECs this app knows. Pick one from the list.",
 
+            TeamActionResult.InvalidMaxParticipants =>
+                $"The maximum participants is a number from 0 to {SessionSeriesService.MaxParticipantsCeiling:N0}. Use 0 for no limit, or leave it empty to match your newest session.",
             TeamActionResult.InvalidEventName =>
                 $"An event name can be at most {TeamSettingsService.MaxEventNameLength} characters.",
             TeamActionResult.InvalidSessionIdentifier =>

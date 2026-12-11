@@ -342,6 +342,32 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
         return TeamActionResult.Success;
     }
 
+    /// <summary>
+    /// Sets the maximum participants on sessions this app creates (0 is no limit), or clears it (null) to keep
+    /// whatever the newest session has. A person creating sessions can still type another first.
+    /// </summary>
+    public async Task<TeamActionResult> UpdateDefaultMaxParticipantsAsync(
+        int teamId, int? maxParticipants, int userId, CancellationToken cancellationToken)
+    {
+        var team = await dbContext.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancellationToken);
+        if (team is null)
+        {
+            return TeamActionResult.NotFound;
+        }
+
+        if (!Booking.SessionSeriesService.IsValidMaxParticipants(maxParticipants))
+        {
+            return TeamActionResult.InvalidMaxParticipants;
+        }
+
+        team.DefaultMaxParticipants = maxParticipants;
+        dbContext.AddAuditLog(userId, "TeamDefaultMaxParticipantsUpdated", nameof(Team), teamId,
+            $"Default maximum participants for created sessions: {(maxParticipants is { } m ? (m == 0 ? "no limit" : m.ToString()) : "(none)")}.",
+            timeProvider.GetUtcNow().UtcDateTime, teamId: teamId);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TeamActionResult.Success;
+    }
+
     private static string? NormalizeSessionText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -917,6 +943,7 @@ public enum TeamActionResult
     InvalidSessionText,
     InvalidSessionIdentifier,
     InvalidEventName,
+    InvalidMaxParticipants,
 
     /// <summary>The chosen default VEC is not one of the VECs this app knows by an ExamTools code.</summary>
     InvalidVec

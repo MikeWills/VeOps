@@ -51,6 +51,12 @@ public class Team
     public string? DefaultEventName { get; set; }
 
     /// <summary>
+    /// ExamTools' <c>max_participants</c> on a session this app creates; 0 is "no limit". Null keeps whatever the
+    /// copied session had; a person creating sessions can type another first.
+    /// </summary>
+    public int? DefaultMaxParticipants { get; set; }
+
+    /// <summary>
     /// The VEC (ExamTools' <c>vec</c> code, e.g. "arrl") the sessions this app creates are for. Null
     /// copies whatever the team's newest session is. When set, a session is copied from the team's
     /// newest session <i>for that VEC</i>, so its fee, seats and texts come with it; if the team has

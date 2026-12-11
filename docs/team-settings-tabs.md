@@ -6,7 +6,7 @@ hard to find. It is split into five tabs. Nothing about what a setting does chan
 | Tab (`?tab=`) | Sections |
 |---|---|
 | Connections (`connections`, the default) | Integrations (mute switches), ExamTools, Zoom, Discord, Square, Payment link purge |
-| Sessions (`sessions`) | Default VEC, Default session identifier, Default event name, Session text |
+| Sessions (`sessions`) | Default VEC, Default session identifier, Default event name, Default maximum participants, Session text |
 | Booking (`booking`) | Candidate booking, In-person locations, Youth-rate confirmation page |
 | VEC (`vec`) | Settings that belong to one particular VEC: ARRL session listing, ARRL submissions |
 | Email (`email`) | Volunteer examiners (VE email), Email logo, SMTP, Email settings |
