@@ -33,10 +33,10 @@ public class TeamLocation
     /// <summary>The location's GeoJSON point (<c>location</c>), as ExamTools returned it. Null when it had none.</summary>
     public string? GeoPointJson { get; set; }
 
-    /// <summary>One line for people: "Name — street, City, ST".</summary>
+    /// <summary>One line for people: "Name â€” street, City, ST".</summary>
     public string Describe()
     {
         var place = string.Join(", ", new[] { Address, City, State }.Where(p => !string.IsNullOrWhiteSpace(p)));
-        return string.IsNullOrWhiteSpace(place) ? Name : $"{Name} — {place}";
+        return string.IsNullOrWhiteSpace(place) ? Name : $"{Name} â€” {place}";
     }
 }

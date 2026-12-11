@@ -17,7 +17,7 @@
                 <text>@Model.Label: not scheduled yet</text>
                 break;
             default:
-                <text>@Model.Label: @EasternTimeFormatter.Format(status.NextRunUtc!.Value, "ddd, MMM d, h:mm tt") · @VeOps.Web.Pages.Admin.JobScheduleModel.DescribeRelative(status.NextRunUtc.Value, Model.NowUtc)@(status.Confidence == NextRunConfidence.Estimated ? " · estimated" : "")</text>
+                <text>@Model.Label: @EasternTimeFormatter.Format(status.NextRunUtc!.Value, "ddd, MMM d, h:mm tt") Â· @VeOps.Web.Pages.Admin.JobScheduleModel.DescribeRelative(status.NextRunUtc.Value, Model.NowUtc)@(status.Confidence == NextRunConfidence.Estimated ? " Â· estimated" : "")</text>
                 break;
         }
     </p>
