@@ -34,6 +34,8 @@ credentials/session data live there, verified directly against the API) — this
 | `GET /api/veUser/sessions/{id}/export/full.json` | `{ DEVDOC: { ..., VEs: [{call, name, number?}], applicants: [...] } }` — used by Phase 7 (`VolunteerExaminerSyncService`) purely for `DEVDOC.VEs`, the only endpoint that pairs a VE's callsign with a real display name (`sessionVes` above has callsign only). `number` (when present) is a VEC-issued VE accreditation number, **not** an FCC FRN — deliberately not mapped onto `VolunteerExaminer.Frn`. The `applicants[]` in this payload are ignored (ingestion already gets candidates from `export/basic.json`); `DEVDOC.applicants[].signingVes` also carries per-candidate VE names, unused for now — Phase 7 only needs the session-level roster, not who-signed-whom. Wrapper key may differ on prod, per the note below. |
 | `GET /api/veUser/sessions/{id}/vecDownload/ExamSession_{vecCode}_archive.zip` | **The VEC archive** — the file ARRL's upload page asks for (issue #197). `{vecCode}` is `Vec.MatchCode` lower-cased (`arrl`). Verified live 2026-08-18 against a closed MARC session: returns `application/octet-stream` with the real filename in **`Content-Disposition`** (the URL's own filename is generic and identical for every session); an incomplete session answers a genuine **403**. Full detail in `docs/arrl-vec-submission.md`. |
 
+Every field of a session definition, what VeOps sends and where each value comes from: [`examtools-session-fields.md`](examtools-session-fields.md).
+
 ## Semantics worth knowing
 
 - **No cancelled state exists.** A cancelled session simply disappears from the team feed; a

@@ -47,7 +47,7 @@ public class CreateSessionsModel(
         return Page();
     }
 
-    public async Task<IActionResult> OnPostCreateOneAsync(string? date, string? startTime, int durationMinutes, string? vecCode, string? sessionIdentifier)
+    public async Task<IActionResult> OnPostCreateOneAsync(string? date, string? startTime, int durationMinutes, string? vecCode, string? sessionIdentifier, int? maxParticipants, string? eventName)
     {
         var auth = await AuthorizeAsync();
         if (auth is null) return Forbid();
@@ -66,7 +66,7 @@ public class CreateSessionsModel(
             ? null
             : sessionIdentifier ?? "";
         var (outcome, startUtc) = await singleSession.CreateWithStartAsync(
-            team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted, vecCode, identifier);
+            team, day, time, durationMinutes, user.Id, HttpContext.RequestAborted, vecCode, identifier, maxParticipants, eventName);
         if (outcome == SingleSessionOutcome.Created)
         {
             // Pull it in now, not on the next poll: an on-demand test is made, registered and run within minutes.
@@ -91,6 +91,10 @@ public class CreateSessionsModel(
                 SingleSessionOutcome.ExamToolsNotConfigured => "This team isn't connected to ExamTools yet, so a session can't be made.",
                 SingleSessionOutcome.InvalidLength =>
                     $"A session runs {SessionSeriesService.MinDurationMinutes} to {SessionSeriesService.MaxDurationMinutes} minutes.",
+                SingleSessionOutcome.InvalidMaxParticipants =>
+                    $"The maximum participants is a number from 0 to {SessionSeriesService.MaxParticipantsCeiling:N0}. Use 0 for no limit, or leave it empty to match your newest session.",
+                SingleSessionOutcome.InvalidEventName =>
+                    $"The event name can be at most {SessionSeriesService.MaxEventNameLength} characters.",
                 SingleSessionOutcome.InvalidTime => "That time doesn't exist on that date because the clocks change. Pick another time.",
                 SingleSessionOutcome.InThePast => "That time has already passed.",
                 SingleSessionOutcome.AlreadyThere => "ExamTools already has a session at that time, so nothing was made.",
@@ -116,18 +120,20 @@ public class CreateSessionsModel(
 
     public record SeriesForm(
         RecurrenceOrdinal Ordinal, DayOfWeek Weekday, string StartTime, int DurationMinutes,
-        string FromDate, string ThroughDate, string? SessionIdentifier);
+        string FromDate, string ThroughDate, string? SessionIdentifier, int? MaxParticipants,
+        string? VecCode, string? EventName);
 
     /// <summary>Shows the dates a series would make, and writes nothing. Making them is <see cref="OnPostCreateSeriesAsync"/>.</summary>
     public async Task<IActionResult> OnPostPreviewSeriesAsync(
         RecurrenceOrdinal ordinal, DayOfWeek weekday, string? startTime, int durationMinutes,
-        string? fromDate, string? throughDate, string? sessionIdentifier)
+        string? fromDate, string? throughDate, string? sessionIdentifier, int? maxParticipants,
+        string? vecCode, string? eventName)
     {
         var auth = await AuthorizeAsync();
         if (auth is null) return Forbid();
         var (_, team) = auth.Value;
 
-        var form = new SeriesForm(ordinal, weekday, startTime?.Trim() ?? "", durationMinutes, fromDate?.Trim() ?? "", throughDate?.Trim() ?? "", sessionIdentifier);
+        var form = new SeriesForm(ordinal, weekday, startTime?.Trim() ?? "", durationMinutes, fromDate?.Trim() ?? "", throughDate?.Trim() ?? "", sessionIdentifier, maxParticipants, vecCode, eventName);
         if (!TryReadSeries(form, team, out var input))
         {
             TempData["ErrorMessage"] = "Choose a start time, and a first and last date.";
@@ -155,13 +161,14 @@ public class CreateSessionsModel(
     /// <summary>Makes every missing date of the series once, pulls them in, and is done. No job revisits it.</summary>
     public async Task<IActionResult> OnPostCreateSeriesAsync(
         RecurrenceOrdinal ordinal, DayOfWeek weekday, string? startTime, int durationMinutes,
-        string? fromDate, string? throughDate, string? sessionIdentifier)
+        string? fromDate, string? throughDate, string? sessionIdentifier, int? maxParticipants,
+        string? vecCode, string? eventName)
     {
         var auth = await AuthorizeAsync();
         if (auth is null) return Forbid();
         var (user, team) = auth.Value;
 
-        var form = new SeriesForm(ordinal, weekday, startTime?.Trim() ?? "", durationMinutes, fromDate?.Trim() ?? "", throughDate?.Trim() ?? "", sessionIdentifier);
+        var form = new SeriesForm(ordinal, weekday, startTime?.Trim() ?? "", durationMinutes, fromDate?.Trim() ?? "", throughDate?.Trim() ?? "", sessionIdentifier, maxParticipants, vecCode, eventName);
         if (!TryReadSeries(form, team, out var input))
         {
             TempData["ErrorMessage"] = "Choose a start time, and a first and last date.";
@@ -193,7 +200,9 @@ public class CreateSessionsModel(
     {
         SeriesOutcome.ExamToolsNotConfigured => "This team isn't connected to ExamTools yet, so sessions can't be made.",
         SeriesOutcome.InvalidInput =>
-            $"Check the dates and length. The last date can't be before the first, the series can cover at most a year, and a session runs {SessionSeriesService.MinDurationMinutes} to {SessionSeriesService.MaxDurationMinutes} minutes.",
+            $"Check the dates, length, event name and maximum participants. The last date can't be before the first, the series can cover at most a year, a session runs {SessionSeriesService.MinDurationMinutes} to {SessionSeriesService.MaxDurationMinutes} minutes, and the maximum is 0 (no limit) to {SessionSeriesService.MaxParticipantsCeiling:N0}.",
+        SeriesOutcome.NoSessionForVec =>
+            "Your team hasn't run a session for that VEC yet, so there's nothing of theirs to copy. Make one in ExamTools by hand once, then try again.",
         SeriesOutcome.NothingToCopy => "There's no online session to copy yet. Make one session in ExamTools by hand once, then try again.",
         _ => "ExamTools didn't accept that. Try again in a minute."
     };
@@ -214,7 +223,8 @@ public class CreateSessionsModel(
         var identifier = string.IsNullOrWhiteSpace(form.SessionIdentifier) && string.IsNullOrWhiteSpace(team.DefaultSessionIdentifier)
             ? null
             : form.SessionIdentifier ?? "";
-        input = new SeriesInput(form.Ordinal, form.Weekday, time.Hour * 60 + time.Minute, form.DurationMinutes, from, through, identifier);
+        input = new SeriesInput(form.Ordinal, form.Weekday, time.Hour * 60 + time.Minute, form.DurationMinutes, from, through, identifier, form.MaxParticipants,
+            form.VecCode, form.EventName);
         return true;
     }
 

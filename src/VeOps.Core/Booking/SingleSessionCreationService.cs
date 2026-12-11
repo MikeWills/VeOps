@@ -13,6 +13,12 @@ public enum SingleSessionOutcome
     ExamToolsNotConfigured,
     InvalidLength,
 
+    /// <summary>The maximum participants was negative or absurdly large (0 is "no limit").</summary>
+    InvalidMaxParticipants,
+
+    /// <summary>The event name was longer than ExamTools' one-line title should be.</summary>
+    InvalidEventName,
+
     /// <summary>The local time falls in a clock change's skipped hour, so it names no real moment.</summary>
     InvalidTime,
     InThePast,
@@ -45,8 +51,8 @@ public class SingleSessionCreationService(
 {
     public async Task<SingleSessionOutcome> CreateAsync(
         Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken,
-        string? vecCode = null, string? sessionIdentifier = null) =>
-        (await CreateWithStartAsync(team, date, time, durationMinutes, userId, cancellationToken, vecCode, sessionIdentifier)).Outcome;
+        string? vecCode = null, string? sessionIdentifier = null, int? maxParticipants = null, string? eventName = null) =>
+        (await CreateWithStartAsync(team, date, time, durationMinutes, userId, cancellationToken, vecCode, sessionIdentifier, maxParticipants, eventName)).Outcome;
 
     /// <summary>
     /// <see cref="CreateAsync"/>, also reporting the start (UTC) it asked ExamTools for — null when nothing was made —
@@ -54,7 +60,7 @@ public class SingleSessionCreationService(
     /// </summary>
     public async Task<(SingleSessionOutcome Outcome, DateTime? StartUtc)> CreateWithStartAsync(
         Team team, DateOnly date, TimeOnly time, int durationMinutes, int userId, CancellationToken cancellationToken,
-        string? vecCode = null, string? sessionIdentifier = null)
+        string? vecCode = null, string? sessionIdentifier = null, int? maxParticipants = null, string? eventName = null)
     {
         if (!team.IsExamToolsConfigured)
         {
@@ -64,6 +70,16 @@ public class SingleSessionCreationService(
         if (durationMinutes is < SessionSeriesService.MinDurationMinutes or > SessionSeriesService.MaxDurationMinutes)
         {
             return (SingleSessionOutcome.InvalidLength, null);
+        }
+
+        if (!SessionSeriesService.IsValidMaxParticipants(maxParticipants))
+        {
+            return (SingleSessionOutcome.InvalidMaxParticipants, null);
+        }
+
+        if (!SessionSeriesService.IsValidEventName(eventName))
+        {
+            return (SingleSessionOutcome.InvalidEventName, null);
         }
 
         var zoneId = await dbContext.TeamBookingSettings.AsNoTracking()
@@ -113,7 +129,7 @@ public class SingleSessionCreationService(
             }
 
             var body = ExamToolsSessionTemplate.BuildBody(
-                template, team, startUtc, durationMinutes * 60, sessionIdentifier: sessionIdentifier);
+                template, team, startUtc, durationMinutes * 60, sessionIdentifier: sessionIdentifier, maxParticipants: maxParticipants, eventName: eventName);
             await examToolsClient.CreateSessionAsync(credentials, body, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

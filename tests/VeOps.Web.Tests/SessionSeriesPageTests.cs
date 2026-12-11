@@ -46,6 +46,32 @@ public class SessionSeriesPageTests
     }
 
     [Fact]
+    public async Task BothCreateForms_AskForTheMaximumParticipants_AndSayZeroIsNoLimit()
+    {
+        using var factory = new WebAppFactory();
+        await ConnectTeamAsync(factory);
+        using var client = factory.CreateClientAs(UserRole.SystemAdmin);
+
+        var html = await client.GetStringAsync($"/SessionManager/CreateSessions?teamId={factory.Seeded.TeamId}");
+
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "name=\"maxParticipants\"").Count);
+        Assert.Contains("0 is no limit", html);
+    }
+
+    [Fact]
+    public async Task BothCreateForms_AskForAnEventName_AndAVec()
+    {
+        using var factory = new WebAppFactory();
+        await ConnectTeamAsync(factory);
+        using var client = factory.CreateClientAs(UserRole.SystemAdmin);
+
+        var html = await client.GetStringAsync($"/SessionManager/CreateSessions?teamId={factory.Seeded.TeamId}");
+
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "name=\"eventName\"").Count);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "name=\"vecCode\"").Count);
+    }
+
+    [Fact]
     public async Task TeamSettings_NoLongerHasARecurringSchedule()
     {
         using var factory = new WebAppFactory();

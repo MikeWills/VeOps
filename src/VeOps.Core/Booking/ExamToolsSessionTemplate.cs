@@ -91,9 +91,17 @@ internal static class ExamToolsSessionTemplate
     /// ExamTools' "Session Identifier" (<c>extId</c>) for this one session. Null means "not chosen": the team's
     /// default applies, or with none the copied session's is kept. Anything else, blank included, is sent as given.
     /// </param>
+    /// <param name="maxParticipants">
+    /// ExamTools' <c>max_participants</c> for this one session; 0 is "no limit". Null means "not chosen": the
+    /// copied session's is kept.
+    /// </param>
+    /// <param name="eventName">
+    /// ExamTools' event name (<c>summary</c>) for this session. Null means "not chosen": the copied session's is kept.
+    /// </param>
     public static JsonObject BuildBody(
         JsonObject template, Entities.Team team, DateTime startUtc, int durationSeconds,
-        string? callSign = null, Entities.TeamLocation? location = null, string? sessionIdentifier = null)
+        string? callSign = null, Entities.TeamLocation? location = null, string? sessionIdentifier = null,
+        int? maxParticipants = null, string? eventName = null)
     {
         var body = new JsonObject();
         foreach (var field in FormFields)
@@ -126,6 +134,16 @@ internal static class ExamToolsSessionTemplate
         else if (!string.IsNullOrWhiteSpace(team.DefaultSessionIdentifier))
         {
             body["extId"] = team.DefaultSessionIdentifier.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(eventName))
+        {
+            body["summary"] = eventName.Trim();
+        }
+
+        if (maxParticipants is { } max)
+        {
+            body["max_participants"] = max;
         }
 
         if (callSign is not null)
