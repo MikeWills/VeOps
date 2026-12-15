@@ -213,7 +213,6 @@
                question someone answers by scanning the column, not by opening a row. *@
             <th>City</th>
             <th>Registered</th>
-            <th>Application status</th>
             <th>Payment</th>
             <th>Tested</th>
             <th></th>
@@ -222,7 +221,7 @@
     <tbody>
         @if (Model.Candidates.Count == 0)
         {
-            <tr><td colspan="7">No candidates registered for this session yet.</td></tr>
+            <tr><td colspan="6">No candidates registered for this session yet.</td></tr>
         }
         @foreach (var candidate in Model.Candidates)
         {
@@ -278,17 +277,6 @@
                 </td>
                 <td data-sort-value="@candidate.CityStateLine">@candidate.CityStateLine</td>
                 <td class="mono" data-sort-value="@candidate.RegisteredSortValue">@candidate.RegisteredLine</td>
-                <td>
-                    <div class="status-row">
-                        <div class="meter">
-                            @foreach (var seg in candidate.MeterSegments)
-                            {
-                                <div class="seg @seg"></div>
-                            }
-                        </div>
-                        <span class="status-label">@candidate.StatusLabel</span>
-                    </div>
-                </td>
                 <td data-sort-value="@candidate.PaymentChipLabel">
                     <span class="chip @candidate.PaymentChipClass">@candidate.PaymentChipLabel</span>
                     @* Payment.Status stays "Paid" forever once refunded — see SessionChips.Refund's

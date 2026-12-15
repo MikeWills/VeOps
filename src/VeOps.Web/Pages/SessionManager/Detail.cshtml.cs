@@ -515,15 +515,6 @@ public class DetailModel(
         var latestRefund = primaryPayment?.Refunds.OrderByDescending(r => r.RequestedUtc).FirstOrDefault();
         var refundChip = SessionChips.Refund(latestRefund?.Status);
 
-        var meterSegments = candidate.ApplicationStatus switch
-        {
-            CandidateApplicationStatus.Received => new[] { "on-a", "", "" },
-            CandidateApplicationStatus.Granted => new[] { "on-a", "on-g", "on-g" },
-            CandidateApplicationStatus.Failed => new[] { "on-r", "", "" },
-            CandidateApplicationStatus.NotTested => new[] { "off-dim", "off-dim", "off-dim" },
-            _ => new[] { "", "", "" }
-        };
-
         var statusLabel = CandidatePresentation.StatusLabel(candidate.ApplicationStatus);
 
         var cityStateLine = isWithdrawn
@@ -556,7 +547,6 @@ public class DetailModel(
             EasternTimeFormatter.Format(candidate.DateRegisteredUtc, "MMM d, h:mm tt"),
             candidate.DateRegisteredUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
             frnLine,
-            meterSegments,
             statusLabel,
             paymentClass,
             paymentLabel,
@@ -635,7 +625,6 @@ public class DetailModel(
         /// <summary>ISO-8601 form of the same instant, so the column sorts as time rather than as text.</summary>
         string RegisteredSortValue,
         string FrnLine,
-        string[] MeterSegments,
         string StatusLabel,
         string PaymentChipClass,
         string PaymentChipLabel,

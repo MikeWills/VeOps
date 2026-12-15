@@ -550,14 +550,6 @@ tr[data-clickable-row] .row-actions { cursor: default; }
 .cand-name .no-show { font-weight: 400; color: var(--ink-soft); font-style: italic; }
 .id-cell .frn { color: var(--ink-soft); font-size: 12.5px; margin-top: 2px; }
 
-.meter { display: inline-flex; gap: 3px; padding: 5px; background: var(--panel); border-radius: 5px; vertical-align: middle; }
-.seg { width: 11px; height: 16px; border-radius: 2px; background: #2A3236; }
-.seg.on-g { background: var(--green); box-shadow: 0 0 5px rgba(63, 143, 95, .7); }
-.seg.on-a { background: var(--amber); box-shadow: 0 0 5px rgba(232, 163, 61, .7); }
-.seg.on-r { background: var(--brick); box-shadow: 0 0 5px rgba(194, 76, 63, .7); }
-.seg.off-dim { background: #3A4247; }
-.status-row { display: flex; align-items: center; gap: 9px; }
-.status-label { font-size: 12.5px; color: var(--ink-soft); }
 
 .refund-tag { font-size: 11px; color: var(--brick); font-weight: 600; margin-left: 6px; }
 .mismatch-tag { font-size: 11px; color: var(--amber); font-weight: 600; margin-left: 6px; }
