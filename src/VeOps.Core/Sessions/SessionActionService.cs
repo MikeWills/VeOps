@@ -119,6 +119,38 @@ public class SessionActionService(
         return SessionActionResult.Success;
     }
 
+    /// <summary>
+    /// "Cancel session" — marks a session Cancelled by hand, for one that was never run but has
+    /// payments or refunds on it, which makes <see cref="DeleteAsync"/> the wrong tool (it removes
+    /// the money trail). Ingestion only ever flips Active to Cancelled and never back, and it cannot
+    /// reach a session ExamTools has already closed, so a manual cancel sticks. Touches no candidate
+    /// and no payment; the scheduling job tears down the Zoom meeting and Discord event for any
+    /// Cancelled session on its next tick.
+    /// </summary>
+    public async Task<SessionActionResult> CancelAsync(int sessionId, int userId, CancellationToken cancellationToken)
+    {
+        var session = await dbContext.Sessions.FirstOrDefaultAsync(s => s.Id == sessionId, cancellationToken);
+        if (session is null)
+        {
+            return SessionActionResult.NotFound;
+        }
+
+        if (session.Status == SessionStatus.Cancelled)
+        {
+            return SessionActionResult.AlreadyDone;
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        session.Status = SessionStatus.Cancelled;
+        session.CancelledUtc = now;
+
+        dbContext.AddAuditLog(userId, "SessionCancelled", nameof(Session), session.Id,
+            $"Session {session.ExamToolsSessionId} cancelled by hand. Candidates and payments were left as they were.", now);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        logger.LogInformation("Session {SessionId} cancelled by user {UserId}", session.Id, userId);
+        return SessionActionResult.Success;
+    }
+
     /// <summary>"review and clear a session's RescheduleFlaggedForReview flag once they've manually communicated the change to candidates and confirmed the new date."</summary>
     public async Task<SessionActionResult> ClearRescheduleFlagAsync(int sessionId, int userId, CancellationToken cancellationToken)
     {

@@ -293,6 +293,55 @@ public class SessionActionServiceTests
         Assert.Empty(dbContext.AuditLogs);
     }
 
+    // ---- CancelAsync ----
+
+    [Fact]
+    public async Task Cancel_MarksTheSessionCancelledAndAudits_WithoutTouchingPaymentsOrCandidates()
+    {
+        await using var dbContext = CreateContext();
+        var (_, user, session) = await SeedSessionAsync(dbContext);
+        var candidatesBefore = dbContext.Candidates.Count();
+        var paymentsBefore = dbContext.Payments.Count();
+
+        var result = await CreateService(dbContext, new FakeEmailSender()).CancelAsync(session.Id, user.Id, CancellationToken.None);
+
+        Assert.Equal(SessionActionResult.Success, result);
+        var updated = dbContext.Sessions.Single();
+        Assert.Equal(SessionStatus.Cancelled, updated.Status);
+        Assert.Equal(Now, updated.CancelledUtc);
+        // The point of cancelling rather than deleting: the money trail stays.
+        Assert.Equal(candidatesBefore, dbContext.Candidates.Count());
+        Assert.Equal(paymentsBefore, dbContext.Payments.Count());
+        Assert.Single(dbContext.AuditLogs, a => a.Action == "SessionCancelled");
+    }
+
+    [Fact]
+    public async Task Cancel_WhenAlreadyCancelled_IsNoOp()
+    {
+        await using var dbContext = CreateContext();
+        var (_, user, session) = await SeedSessionAsync(dbContext);
+        session.Status = SessionStatus.Cancelled;
+        session.CancelledUtc = Now.AddDays(-1);
+        await dbContext.SaveChangesAsync();
+
+        var result = await CreateService(dbContext, new FakeEmailSender()).CancelAsync(session.Id, user.Id, CancellationToken.None);
+
+        Assert.Equal(SessionActionResult.AlreadyDone, result);
+        Assert.Equal(Now.AddDays(-1), dbContext.Sessions.Single().CancelledUtc);
+        Assert.Empty(dbContext.AuditLogs);
+    }
+
+    [Fact]
+    public async Task Cancel_UnknownSession_IsNotFound()
+    {
+        await using var dbContext = CreateContext();
+        var (_, user, _) = await SeedSessionAsync(dbContext);
+
+        var result = await CreateService(dbContext, new FakeEmailSender()).CancelAsync(999_999, user.Id, CancellationToken.None);
+
+        Assert.Equal(SessionActionResult.NotFound, result);
+    }
+
     // ---- SetRemitToVecOverrideAsync ----
 
     [Fact]

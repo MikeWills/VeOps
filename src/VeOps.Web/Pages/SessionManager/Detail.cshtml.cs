@@ -116,6 +116,16 @@ public class DetailModel(
         return RedirectToPage(new { id = Id });
     }
 
+    public async Task<IActionResult> OnPostCancelSessionAsync()
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        Apply(ActionOutcomes.CancelSession(
+            await sessionActionService.CancelAsync(Id, auth.Value.User.Id, CancellationToken.None)));
+        return RedirectToPage(new { id = Id });
+    }
+
     public async Task<IActionResult> OnPostMarkCompletedAsync()
     {
         var auth = await AuthorizeAsync();
