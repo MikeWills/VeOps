@@ -149,6 +149,10 @@
                 <button type="submit" class="btn-primary">Mark session completed</button>
             </form>
         }
+        @if (!Model.Session.Cancelled && Model.CanEdit)
+        {
+            <button type="button" class="btn-secondary" data-open-modal="cancelSessionModal">Cancel session</button>
+        }
         @if (Model.CanDeleteSession)
         {
             <button type="button" class="btn-danger" data-open-modal="deleteSessionModal">Delete session</button>
@@ -499,6 +503,26 @@
         </div>
     }
 </footer>
+
+@if (!Model.Session.Cancelled && Model.CanEdit)
+{
+    <!-- Cancel session modal — for a session that was never run; unlike Delete it keeps every candidate and payment record -->
+    <div class="modal-backdrop" id="cancelSessionModal">
+        <div class="modal">
+            <h3>Cancel session @Model.Session.BreadcrumbLabel?</h3>
+            <p>
+                This marks the session cancelled. Its candidates, payments and refunds are kept, and no
+                email is sent. The Zoom meeting and Discord event are removed on the next background run.
+            </p>
+            <form method="post" asp-page-handler="CancelSession">
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary btn-sm" data-close-modal>Keep session</button>
+                    <button type="submit" class="btn-danger btn-sm">Cancel session</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
 
 @if (Model.CanDeleteSession)
 {

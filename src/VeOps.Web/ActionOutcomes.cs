@@ -78,6 +78,14 @@ public static class ActionOutcomes
         _ => new(false, "Could not clear reschedule flag.")
     };
 
+    public static ActionOutcome CancelSession(SessionActionResult result) => result switch
+    {
+        SessionActionResult.Success => new(true, "Session cancelled. Its candidates and payments were left as they were."),
+        SessionActionResult.AlreadyDone => new(false, "Session is already cancelled."),
+        SessionActionResult.NotFound => new(false, "Session not found."),
+        _ => new(false, "Could not cancel the session.")
+    };
+
     public static ActionOutcome DeleteSession(SessionDeleteResult result) => result.Result switch
     {
         SessionActionResult.Success => new(true,
