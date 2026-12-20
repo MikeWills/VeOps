@@ -4,7 +4,7 @@ The Claude Design mockup handoff (`design_handoff_veops_admin_ui/`, delivered as
 and extracted into the repo — the design pass the spec's Phase 9 checkpoint calls for) drove the
 UI; recreated pixel-close in Razor Pages (`Pages/SessionManager/`) with a self-contained
 `wwwroot/css/app.css` design-system stylesheet (dark chassis, IBM Plex Sans/Mono — Inter/JetBrains Mono since 2026-09-11, see
-`docs/typography.md` — chip/meter/kebab/
+`docs/typography.md` — chip/kebab/
 modal components, light+dark via `data-theme`) and a small vanilla-JS file (`wwwroot/js/app.js`, no
 framework — theme toggle + kebab-menu open/close + modal open/close), not the mockup's static
 per-file `<script>` blocks.
@@ -95,3 +95,23 @@ page: a page is at most 100 rows, and one POST is capped at the same). One selec
   blocked is skipped and counted in one message (`ActionOutcomes.BulkSessions`).
 - **Cancel keeps the money trail, delete does not.** The delete modal says so and points at Cancel.
 - Not browser-verified when it shipped: the JS has no automated test, only the server side does.
+
+## Cancel a session by hand (2026-12-19)
+
+**Cancel session** on Session Detail (anyone who `CanEdit` the session) sets `Status = Cancelled` and
+`CancelledUtc`, writes a `SessionCancelled` audit entry, and touches nothing else: payments, refunds and
+candidates stay. It exists because Delete destroys the payment trail, and a session that took money but
+never ran should be cancelled, not deleted (`SessionActionService.CancelAsync`).
+
+- **Ingestion cannot undo it.** It only flips Active to Cancelled (for future sessions that vanish from the
+  ExamTools feed) and never flips back. `SessionEventSchedulingService` then tears down the Zoom meeting
+  and Discord event of any Cancelled session that still has one.
+- A session already Cancelled answers AlreadyDone; the same method backs the list's *Cancel selected*.
+
+## FCC status meter removed from the roster (2026-12-19)
+
+The roster's *Application status* column (a three-segment meter of the FCC-side
+`CandidateApplicationStatus`) is gone. It read as "ready to test" but meant "where is the FCC application",
+and nobody looks at it after the exam; FCC status lives on the Applicant Status page. The **Payment**
+column is the readiness signal. The withdrawn-candidates table still prints the status as text.
+`SessionRosterNoFccMeterTests` keeps the meter from coming back.
