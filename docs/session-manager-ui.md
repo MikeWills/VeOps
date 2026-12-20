@@ -79,3 +79,19 @@ toggle.
 ## Find a candidate (2026-12-10)
 
 Applicants → **Find a candidate** searches part of a name, an email address, or an FRN (digits and dashes both work) across every team the user works, newest session first, 50 at most; a result opens the candidate page. One definition: `CandidateSearch.MatchingSearch`. **Phone number is not searched because no phone number is stored on a candidate** — adding it means ingesting it from ExamTools first. A blank search lists nobody; a purged candidate has nothing left to match.
+
+## Sessions list: select, and bulk actions (2026-12-19)
+
+The list's last column is a checkbox per row, with a header box that ticks the whole page (not every
+page: a page is at most 100 rows, and one POST is capped at the same). One selection feeds the
+**Bulk actions** menu: *ARRL form for selected* (a GET, unchanged), *Cancel selected* and, for admins,
+*Delete selected*. The items stay disabled until something is ticked.
+
+- Row checkboxes belong to the ARRL GET form by id, since a form cannot wrap rows that hold their own
+  forms. Cancel and delete confirm in a modal; `app.js` (`initSessionBulk`) keeps a copy of the ticked
+  ids in each modal's form as hidden inputs, so the modal is already correct when it opens.
+- `OnPostBulkCancel` / `OnPostBulkDelete` re-resolve and re-authorize **each id** with the same rule
+  as the single-session handlers (`CanEdit`; `CanManageTeam`). Anything not allowed, already done or
+  blocked is skipped and counted in one message (`ActionOutcomes.BulkSessions`).
+- **Cancel keeps the money trail, delete does not.** The delete modal says so and points at Cancel.
+- Not browser-verified when it shipped: the JS has no automated test, only the server side does.
