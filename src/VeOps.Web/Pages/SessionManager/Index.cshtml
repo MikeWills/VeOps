@@ -15,12 +15,28 @@
         <a class="btn-primary btn-sm" asp-page="/SessionManager/Availability" asp-route-teamId="@Model.TeamId" title="Add the hours a lead can run exams, so candidates can book them">Add open times</a>
         <a class="btn-primary btn-sm" asp-page="/SessionManager/CreateSessions" asp-route-teamId="@Model.TeamId" title="Create one session in ExamTools, or set up a recurring schedule">Create sessions</a>
         @* The ticked rows' checkboxes live in the table below and point at this form by id (form="arrlPickForm"):
-           a form cannot wrap them, because the rows already hold their own action forms and forms do not nest. *@
+           a form cannot wrap them, because the rows already hold their own action forms and forms do not nest.
+           Its only button is "ARRL form for selected" in the Bulk actions menu. The menu's cancel and delete
+           items open a confirmation modal instead; app.js copies the ticked ids into that modal's own form. *@
         <form method="get" id="arrlPickForm" style="display:inline;">
             <input type="hidden" name="handler" value="ArrlForm" />
             @if (Model.TeamId is { } pickTeamId) { <input type="hidden" name="teamId" value="@pickTeamId" /> }
-            <button type="submit" class="btn-secondary btn-sm" title="Download ARRL's session registration form for just the sessions ticked below (one team at a time). Nothing ticked: use the filters, as the ARRL form button does.">ARRL form for selected</button>
         </form>
+        <div class="filter-dropdown bulk-menu">
+            <button type="button" class="kebab" title="Tick sessions in the list, then choose what to do with them">Bulk actions <span data-pick-count></span> <i class="bi bi-caret-down-fill" aria-hidden="true"></i></button>
+            <div class="menu">
+                <button type="submit" form="arrlPickForm" class="item" data-needs-pick disabled title="Download ARRL's session registration form for just the ticked sessions (one team at a time)">ARRL form for selected</button>
+                @if (Model.CanBulkCancel)
+                {
+                    <button type="button" class="item" data-needs-pick disabled data-open-modal="bulkCancelModal" title="Mark the ticked sessions cancelled, keeping their candidates and payments">Cancel selected…</button>
+                }
+                @if (Model.CanBulkDelete)
+                {
+                    <hr />
+                    <button type="button" class="item danger" data-needs-pick disabled data-open-modal="bulkDeleteModal" title="Permanently delete the ticked sessions">Delete selected…</button>
+                }
+            </div>
+        </div>
         <a class="btn-secondary btn-sm" href="@Model.BuildExportUrl()" title="Download every session matching the filters below as a spreadsheet file — dates and times only, no candidate information">Export CSV</a>
         <a class="btn-secondary btn-sm" href="@Model.BuildArrlFormUrl()" title="Download ARRL's session registration form, filled in for the upcoming sessions matching the filters (one team at a time)">ARRL form</a>
     </div>
@@ -117,7 +133,7 @@
             }
             <th></th>
             <th></th>
-            <th title="Tick sessions to put on the ARRL form">ARRL</th>
+            <th class="pick-cell"><input type="checkbox" data-pick-all title="Select every session on this page" aria-label="Select every session on this page" /></th>
         </tr>
     </thead>
     <tbody>
@@ -193,12 +209,9 @@
                 </td>
                 @* Not the row's own click target (app.js ignores clicks on inputs). Outside any form on purpose:
                    it joins #arrlPickForm by id. *@
-                <td>
-                    @if (session.StatusChipLabel != "Cancelled" && !session.IsPast)
-                    {
-                        <input type="checkbox" name="pick" value="@session.Id" form="arrlPickForm"
-                               title="Include on the ARRL form" aria-label="Include @session.TitleLine on the ARRL form" />
-                    }
+                <td class="pick-cell">
+                    <input type="checkbox" name="pick" value="@session.Id" form="arrlPickForm"
+                           title="Select this session" aria-label="Select @session.TitleLine" />
                 </td>
             </tr>
         }
@@ -225,6 +238,48 @@
                 <div class="modal-actions">
                     <button type="button" class="btn-secondary btn-sm" data-close-modal>Cancel</button>
                     <button type="submit" class="btn-danger btn-sm">Delete session</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanBulkCancel)
+{
+    <div class="modal-backdrop" id="bulkCancelModal">
+        <div class="modal">
+            <h3>Cancel <span data-pick-count-text>the selected sessions</span>?</h3>
+            <p>
+                This marks them cancelled. Their candidates, payments and refunds are kept, and no email is
+                sent. The Zoom meetings and Discord events are removed on the next background run. A session
+                you cannot edit, or that is already cancelled, is skipped.
+            </p>
+            <form method="post" action="@Model.BuildActionUrl("BulkCancel")" asp-antiforgery="true">
+                <span data-pick-target></span>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary btn-sm" data-close-modal>Keep sessions</button>
+                    <button type="submit" class="btn-danger btn-sm">Cancel sessions</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanBulkDelete)
+{
+    <div class="modal-backdrop" id="bulkDeleteModal">
+        <div class="modal">
+            <h3>Delete <span data-pick-count-text>the selected sessions</span>?</h3>
+            <p>
+                This permanently deletes them, along with their candidates, every payment record attached to
+                those candidates, and their VE roster assignments. <b>This cannot be undone.</b> If any of
+                them took payments, use Cancel selected instead — it keeps that record.
+            </p>
+            <form method="post" action="@Model.BuildActionUrl("BulkDelete")" asp-antiforgery="true">
+                <span data-pick-target></span>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary btn-sm" data-close-modal>Keep sessions</button>
+                    <button type="submit" class="btn-danger btn-sm">Delete sessions</button>
                 </div>
             </form>
         </div>

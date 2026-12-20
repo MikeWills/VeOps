@@ -265,7 +265,57 @@
     document.querySelectorAll("table.cards").forEach(labelCardTable);
     document.querySelectorAll("table[data-sortable]").forEach(initSortableTable);
     initInvitePicker();
+    initSessionBulk();
   });
+
+  // ---- Sessions list: select, and bulk actions -----------------------------------------------------
+  // The header checkbox ticks every row on the page. The Bulk actions menu's items stay disabled until
+  // something is ticked, and the cancel/delete confirmation modals each carry a copy of the ticked ids
+  // as hidden inputs, kept in step on every change — so by the time a modal opens its form is already
+  // right, and no click-ordering between this and the modal opener matters. The row checkboxes belong
+  // to the ARRL GET form by id (a form cannot wrap them), which is why the ids are copied rather than
+  // submitted in place. No inline script anywhere: the CSP is script-src 'self'.
+  function initSessionBulk() {
+    var all = document.querySelector("[data-pick-all]");
+    if (!all) return;
+
+    var boxes = Array.prototype.slice.call(document.querySelectorAll("input[type=checkbox][name=pick]"));
+    var needs = document.querySelectorAll("[data-needs-pick]");
+    var counters = document.querySelectorAll("[data-pick-count]");
+    var texts = document.querySelectorAll("[data-pick-count-text]");
+    var targets = document.querySelectorAll("[data-pick-target]");
+
+    function sync() {
+      var picked = boxes.filter(function (b) { return b.checked; });
+      var n = picked.length;
+
+      needs.forEach(function (button) { button.disabled = n === 0; });
+      counters.forEach(function (c) { c.textContent = n > 0 ? "(" + n + ")" : ""; });
+      texts.forEach(function (t) { t.textContent = n === 1 ? "1 session" : n + " sessions"; });
+      targets.forEach(function (target) {
+        target.textContent = "";
+        picked.forEach(function (b) {
+          var hidden = document.createElement("input");
+          hidden.type = "hidden";
+          hidden.name = "pick";
+          hidden.value = b.value;
+          target.appendChild(hidden);
+        });
+      });
+
+      all.checked = boxes.length > 0 && n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+    }
+
+    all.addEventListener("change", function () {
+      boxes.forEach(function (b) { b.checked = all.checked; });
+      sync();
+    });
+    boxes.forEach(function (b) { b.addEventListener("change", sync); });
+
+    // The browser restores ticked boxes on Back; sync once so the counts and buttons agree with them.
+    sync();
+  }
 
   // ---- Clickable rows -----------------------------------------------------------------------------
   // Opt-in via <tr data-clickable-row> (Sessions list, requested 2026-08-25 — "let me tap anywhere

@@ -566,6 +566,12 @@ tr[data-clickable-row] .row-actions { cursor: default; }
 .kebab:hover { background: var(--ghost-hover); border-color: var(--line-strong); }
 /* max-width keeps a right-anchored row menu inside the viewport on a narrow screen — without it the
    fixed 260px hangs off the edge of a phone and its items can't be reached. */
+/* Bulk actions sits at the right of the page header, so its menu opens leftwards, and a disabled item
+   (nothing ticked yet) reads as unavailable rather than as plain text. */
+.export-links .bulk-menu { position: relative; display: inline-block; }
+.export-links .bulk-menu > .menu { left: auto; right: 0; top: 38px; width: 220px; }
+.menu button.item:disabled { opacity: .45; cursor: not-allowed; }
+.pick-cell { width: 1%; text-align: center; }
 .menu { position: absolute; top: 38px; right: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 28px rgba(20, 24, 26, .14); width: 260px; max-width: calc(100vw - 32px); padding: 6px; font-size: 13px; text-align: left; z-index: 5; display: none; }
 .menu.open { display: block; }
 .menu form { margin: 0; }

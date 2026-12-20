@@ -589,6 +589,66 @@ public class IndexModel(
         return RedirectToCurrentView();
     }
 
+    /// <summary>
+    /// "Bulk actions → Cancel selected." Each picked id is re-resolved and re-authorized on its own, the
+    /// same rule as the single-session handlers: the list spans teams, so a ticked box proves nothing.
+    /// A session the user may not edit, or that is already cancelled, is skipped and counted.
+    /// </summary>
+    public async Task<IActionResult> OnPostBulkCancelAsync()
+    {
+        var user = await userManager.GetUserWithManagerAsync(dbContext, User);
+        if (user is null) return Forbid();
+
+        int done = 0, skipped = 0;
+        foreach (var id in Pick.Distinct().Take(MaxBulkPicks))
+        {
+            var session = await dbContext.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id);
+            if (session is null || !accessScope.CanEdit(user, session))
+            {
+                skipped++;
+                continue;
+            }
+
+            var result = await sessionActionService.CancelAsync(id, user.Id, CancellationToken.None);
+            if (result == SessionActionResult.Success) done++; else skipped++;
+        }
+
+        Apply(ActionOutcomes.BulkSessions("cancelled", done, skipped));
+        return RedirectToCurrentView();
+    }
+
+    /// <summary>TeamAdmin/SystemAdmin only, per session — the same <c>CanManageTeam</c> rule as the single delete. A session the user may not delete is skipped, never deleted.</summary>
+    public async Task<IActionResult> OnPostBulkDeleteAsync()
+    {
+        var user = await userManager.GetUserWithManagerAsync(dbContext, User);
+        if (user is null) return Forbid();
+
+        int done = 0, skipped = 0;
+        foreach (var id in Pick.Distinct().Take(MaxBulkPicks))
+        {
+            var session = await dbContext.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id);
+            if (session is null || !adminAccessScope.CanManageTeam(user, session.TeamId))
+            {
+                skipped++;
+                continue;
+            }
+
+            var result = await sessionActionService.DeleteAsync(id, user.Id, CancellationToken.None);
+            if (result.Result == SessionActionResult.Success) done++; else skipped++;
+        }
+
+        Apply(ActionOutcomes.BulkSessions("deleted", done, skipped));
+        return RedirectToCurrentView();
+    }
+
+    /// <summary>The largest page the list offers, so one POST can never carry more than a page's worth.</summary>
+    private const int MaxBulkPicks = 100;
+
+    /// <summary>Whether the Bulk actions menu has anything to offer beyond the ARRL form for this user and page.</summary>
+    public bool CanBulkCancel => Sessions.Any(s => s.CanCancel);
+
+    public bool CanBulkDelete => Sessions.Any(s => s.CanDelete);
+
     /// <summary>Re-resolves the session from its posted id and confirms the acting user may edit *that* session — the list spans teams, so a rendered control is never sufficient proof of rights.</summary>
     private async Task<(User User, Session Session)?> AuthorizeSessionAsync(int sessionId)
     {
@@ -851,6 +911,7 @@ public class IndexModel(
             canMarkCompleted,
             canClearFlag,
             canDelete,
+            canEdit && notCancelled,
             canMarkSubmitted || canMarkCompleted || canClearFlag || canDelete);
     }
 
@@ -877,5 +938,6 @@ public class IndexModel(
         bool CanMarkCompleted,
         bool CanClearFlag,
         bool CanDelete,
+        bool CanCancel,
         bool HasAnyAction);
 }

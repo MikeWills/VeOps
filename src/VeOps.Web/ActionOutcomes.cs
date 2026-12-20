@@ -86,6 +86,17 @@ public static class ActionOutcomes
         _ => new(false, "Could not cancel the session.")
     };
 
+    /// <summary>
+    /// One line for a whole bulk action on the Sessions list. <paramref name="verb"/> is past tense
+    /// ("cancelled", "deleted"). A skipped session is one the user may not act on, or that was already
+    /// in that state, or (delete) that an unmatched Square payment still points at.
+    /// </summary>
+    public static ActionOutcome BulkSessions(string verb, int done, int skipped) =>
+        done == 0 && skipped == 0 ? new(false, "No sessions were selected.")
+        : done == 0 ? new(false, $"No sessions were {verb}. {skipped} skipped: you may not have access, or they were already done.")
+        : skipped == 0 ? new(true, $"{done} session(s) {verb}.")
+        : new(true, $"{done} session(s) {verb}. {skipped} skipped: you may not have access, or they were already done.");
+
     public static ActionOutcome DeleteSession(SessionDeleteResult result) => result.Result switch
     {
         SessionActionResult.Success => new(true,
