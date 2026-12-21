@@ -122,8 +122,12 @@ nav.chassis-nav a:hover { color: #fff; }
 .who { font-size: 13px; color: #9AA39D; display: none; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 6px; }
 header.chassis.nav-open .who { display: flex; }
 
-.theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; background: var(--panel-2); color: #EDEFEC; border: none; border-radius: 99px; cursor: pointer; padding: 0; }
-.theme-toggle:hover { background: #454B50; }
+/* Two classes, load-bearing: `.vesm button` (0,1,1) sets padding 10px 14px, a 5px radius, a 1px
+   border and display:inline-block, and beat the bare `.theme-toggle` — the 14px icon sat off-centre
+   in a squared-off box. Same trap as .nav-toggle. */
+.vesm .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; background: var(--panel-2); color: #EDEFEC; border: none; border-radius: 99px; cursor: pointer; padding: 0; line-height: 0; }
+.vesm .theme-toggle:hover { background: #454B50; }
+.vesm .theme-toggle svg { display: block; }
 
 main.vesm-main { max-width: 1160px; margin: 0 auto; padding: 20px 16px 56px; }
 main.vesm-main.wide { max-width: 1280px; padding: 20px 16px 56px; }
