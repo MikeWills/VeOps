@@ -64,7 +64,7 @@ Only the data source moved. Each rule below was bought with a real incident; non
 |---|---|
 | Only `license_status: "Active"` counts | An FRN can carry a Canceled/Expired record touched by unrelated admin activity |
 | **New license**: `grant_date` on/after the session | Without it, an upgrade candidate's *pre-existing* license marks them Granted instantly — this wrongly granted three real candidates on 2026-07-30 |
-| **Upgrade**: `license_class` == `NewLicenseClass` **and** `effective_date` on/after the session | Both halves load-bearing: class alone re-confirms someone who already held it walking in; date alone matches any unrelated action |
+| **Upgrade**: `license_class` is `NewLicenseClass` **or higher** **and** `effective_date` on/after the session | Both halves load-bearing: class alone re-confirms someone who already held it walking in; date alone matches any unrelated action. "Or higher" because the VEC may file only the top upgrade: HRCC, 2026-12-10, a candidate tested General and Extra and the FCC issued Extra, which a strict equals check left pending forever. A *lower* class is still not the grant |
 | Pending application only counts if `receipt_date` is on/after the session | A dismissed old application can share an FRN; a real post-exam application cannot predate the exam |
 
 **`grant_date` is useless for upgrades** — FCC pins it to the original issuance. A real 2026 upgrade

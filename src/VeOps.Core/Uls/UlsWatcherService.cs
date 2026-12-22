@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
+using VeOps.Core.ExamResults;
 
 namespace VeOps.Core.Uls;
 
@@ -19,8 +20,9 @@ namespace VeOps.Core.Uls;
 ///   <item>A **new license** counts only when its grant date is on/after the candidate's session —
 ///   without that guard an upgrade candidate's *pre-existing* license marks them Granted instantly,
 ///   which is exactly what wrongly granted three real candidates on 2026-07-30.</item>
-///   <item>An **upgrade** counts only when the class ULS now reports equals Candidate.NewLicenseClass
-///   **and** the effective date is on/after the session. Either alone is insufficient: class alone
+///   <item>An **upgrade** counts only when the class ULS now reports is Candidate.NewLicenseClass **or
+///   higher** (the VEC may file only the top upgrade — HRCC, 2026-12-10, tested General and Extra, FCC
+///   issued Extra) **and** the effective date is on/after the session. Either alone is insufficient: class alone
 ///   re-confirms someone who already held it walking in, date alone matches any unrelated action.
 ///   Grant date is useless here — FCC pins it to the original license and never advances it on an
 ///   upgrade, which is what left 20 real candidates stuck pending for up to 19 days.</item>
@@ -222,7 +224,7 @@ public class UlsWatcherService(
 
         var isConfirmedUpgrade =
             candidate.NewLicenseClass is not null
-            && lookup.OperatorClass == candidate.NewLicenseClass
+            && LicenseClassRevision.IsAtLeast(lookup.OperatorClass, candidate.NewLicenseClass.Value)
             && lookup.EffectiveDateUtc is { } effectiveDate
             && effectiveDate.Date >= sessionDate;
 

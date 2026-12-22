@@ -38,7 +38,8 @@ public class ExamResultEscapeHatchTests
     {
         ExamToolsApplicantId = "a1",
         Tested = true,
-        NewLicenseClass = LicenseClass.General
+        NewLicenseClass = LicenseClass.General,
+        ApplicationStatus = CandidateApplicationStatus.Granted
     };
 
     /// <summary>

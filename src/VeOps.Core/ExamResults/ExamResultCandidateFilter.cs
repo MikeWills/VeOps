@@ -55,15 +55,23 @@ public static class ExamResultCandidateFilter
     /// the other bucket instead, you have just made the escape hatch's promise false for the third
     /// time.</para>
     ///
-    /// <para>"Settled" means: this candidate has a result, has a license class derived from it, and
-    /// their session is closed in ExamTools so no further grading can arrive. Grading is entered
+    /// <para>"Settled" means: this candidate has a result, has a license class derived from it,
+    /// their session is closed in ExamTools, and their application is finished (Granted, Failed or
+    /// withdrawn) — a closed session does not guarantee no further grading arrives. Grading is entered
     /// element by element, which is why an <i>open</i> session is never settled however complete the
     /// record looks (#437).</para>
     /// </summary>
     public static bool IsSettledForNow(Candidate candidate, Session session) =>
         candidate.Tested
         && candidate.NewLicenseClass is not null
-        && session.ExamToolsClosedUtc is not null;
+        && session.ExamToolsClosedUtc is not null
+
+        // A candidate still waiting on the FCC is not settled, whatever else is true. Element grades
+        // can be entered after the session closes (HRCC, 2026-12-10: General read first, Element 4
+        // afterwards), and the symptom of a class frozen too low is exactly "still pending while the
+        // FCC has issued something else". Terminal candidates cost nothing; pending ones are a
+        // handful, and drop out of this scan the moment they are Granted.
+        && candidate.ApplicationStatus.IsTerminal();
 
     /// <summary>
     /// Whether this read should fetch the candidate's detail.

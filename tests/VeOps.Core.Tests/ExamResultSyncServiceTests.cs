@@ -368,7 +368,7 @@ public class ExamResultSyncServiceTests
         var team = await SeedTeamAsync(dbContext);
         var session = await SeedSessionAsync(dbContext, team);
         session.ExamToolsClosedUtc = Now;
-        await SeedCandidateAsync(dbContext, session, tested: true, newLicenseClass: LicenseClass.Technician);
+        await SeedCandidateAsync(dbContext, session, status: CandidateApplicationStatus.Granted, tested: true, newLicenseClass: LicenseClass.Technician);
         await dbContext.SaveChangesAsync();
         var client = new FakeExamToolsClient();
 
@@ -764,7 +764,8 @@ public class ExamResultSyncServiceTests
         var team = await SeedTeamAsync(dbContext);
         var session = await SeedSessionAsync(dbContext, team);
         session.ExamToolsClosedUtc = Now;
-        await SeedCandidateAsync(dbContext, session, tested: true, newLicenseClass: LicenseClass.General);
+        await SeedCandidateAsync(dbContext, session, status: CandidateApplicationStatus.Granted,
+            tested: true, newLicenseClass: LicenseClass.General);
         await dbContext.SaveChangesAsync();
         var client = new FakeExamToolsClient();
         client.SetDetail("applicant-1", PassedElement(2), PassedElement(3), PassedElement(4));
@@ -772,6 +773,32 @@ public class ExamResultSyncServiceTests
         await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
 
         Assert.Empty(client.DetailFetches);
+    }
+
+    /// <summary>
+    /// Stephen Weber (HRCC, 2026-12-10): General read first, Element 4 entered after the session
+    /// closed. "Tested + class + closed" looked settled, so the scheduled scan never looked again and
+    /// he sat Unmatched while the FCC had already issued him Extra; only a manual Refresh repaired
+    /// it. A candidate whose application is still pending is not settled — and that is a handful of
+    /// calls, not the whole closed session.
+    /// </summary>
+    [Fact]
+    public async Task TheScheduledScan_RereadsASettledLookingCandidate_WhoseApplicationIsStillPending()
+    {
+        await using var dbContext = CreateContext();
+        var team = await SeedTeamAsync(dbContext);
+        var session = await SeedSessionAsync(dbContext, team);
+        session.ExamToolsClosedUtc = Now;
+        var candidate = await SeedCandidateAsync(dbContext, session, status: CandidateApplicationStatus.Unmatched,
+            tested: true, newLicenseClass: LicenseClass.General);
+        await dbContext.SaveChangesAsync();
+        var client = new FakeExamToolsClient();
+        client.SetDetail("applicant-1", PassedElement(2), PassedElement(3), PassedElement(4));
+
+        var result = await CreateService(dbContext, client).RunAsync(team, CancellationToken.None);
+
+        Assert.Equal(LicenseClass.Extra, candidate.NewLicenseClass);
+        Assert.Equal(1, result.CandidatesLicenseClassRaised);
     }
 
     /// <summary>
