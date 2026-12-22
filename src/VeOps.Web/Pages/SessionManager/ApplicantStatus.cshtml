@@ -45,6 +45,13 @@ else
            control here asking it again. Built for a real FCC-wide processing stall (Admin/FccStatus):
            reminders suppressed, and a human still wants to tell some or all of these people why. *@
         <div class="export-links">
+            @if (Model.CanCheckNow)
+            {
+                @* Runs the scheduled cycle now — ExamTools results, then the FCC — for the teams in view. *@
+                <form method="post" asp-page-handler="CheckNow" asp-route-teamId="@Model.TeamId" style="display:inline;">
+                    <button type="submit" class="btn-secondary btn-sm" title="Re-read ExamTools results and check the FCC now, instead of waiting for the next scheduled check">Check now</button>
+                </form>
+            }
             <a class="btn-secondary btn-sm" asp-page-handler="Export" asp-route-list="pending" asp-route-format="csv" asp-route-teamId="@Model.TeamId" title="Download this table as a spreadsheet file">CSV</a>
             <a class="btn-secondary btn-sm" asp-page-handler="Export" asp-route-list="pending" asp-route-format="md" asp-route-teamId="@Model.TeamId" title="Download this table as text to paste into Discord">Discord</a>
         </div>

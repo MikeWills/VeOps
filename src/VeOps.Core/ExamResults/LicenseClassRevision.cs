@@ -43,6 +43,14 @@ public static class LicenseClassRevision
     }
 
     /// <summary>
+    /// Whether a license of <paramref name="held"/> satisfies an expectation of
+    /// <paramref name="expected"/>: the same class or a higher one. Used where the FCC's answer is
+    /// compared with what a candidate tested for — the VEC may file only the highest upgrade (it
+    /// carries proof of the lower elements), so Extra is a perfectly good answer to "expected General".
+    /// </summary>
+    public static bool IsAtLeast(LicenseClass held, LicenseClass expected) => Rank(held) >= Rank(expected);
+
+    /// <summary>
     /// Explicit rather than a cast on the enum. <c>LicenseClass</c>'s declaration order happens to be
     /// ascending today; a future member added in the wrong place would silently invert this
     /// comparison, and the failure would be a candidate quietly demoted rather than an error.

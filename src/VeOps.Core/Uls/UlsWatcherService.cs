@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VeOps.Core.Data;
 using VeOps.Core.Entities;
+using VeOps.Core.ExamResults;
 
 namespace VeOps.Core.Uls;
 
@@ -19,8 +20,9 @@ namespace VeOps.Core.Uls;
 ///   <item>A **new license** counts only when its grant date is on/after the candidate's session —
 ///   without that guard an upgrade candidate's *pre-existing* license marks them Granted instantly,
 ///   which is exactly what wrongly granted three real candidates on 2026-07-30.</item>
-///   <item>An **upgrade** counts only when the class ULS now reports equals Candidate.NewLicenseClass
-///   **and** the effective date is on/after the session. Either alone is insufficient: class alone
+///   <item>An **upgrade** counts only when the class ULS now reports is Candidate.NewLicenseClass **or
+///   higher** (the VEC may file only the top upgrade — HRCC, 2026-12-10, tested General and Extra, FCC
+///   issued Extra) **and** the effective date is on/after the session. Either alone is insufficient: class alone
 ///   re-confirms someone who already held it walking in, date alone matches any unrelated action.
 ///   Grant date is useless here — FCC pins it to the original license and never advances it on an
 ///   upgrade, which is what left 20 real candidates stuck pending for up to 19 days.</item>
@@ -56,7 +58,16 @@ public class UlsWatcherService(
     /// </summary>
     public const int MaxLookupsPerRun = 250;
 
-    public async Task<UlsWatchResult> RunAsync(CancellationToken cancellationToken)
+    /// <summary>The scheduled scan: every team. A plain method so the Worker can pass it as a delegate.</summary>
+    public Task<UlsWatchResult> RunAsync(CancellationToken cancellationToken) =>
+        RunForTeamsAsync(null, cancellationToken);
+
+    /// <summary>
+    /// The same scan, optionally narrowed to some teams — the admin "Check now" on Applicant Status.
+    /// One body for both on purpose: a forced check that ran its own variant would stop being evidence
+    /// about what the scheduled one does. <c>null</c> is every team.
+    /// </summary>
+    public async Task<UlsWatchResult> RunForTeamsAsync(IReadOnlyCollection<int>? teamIds, CancellationToken cancellationToken)
     {
         var result = new UlsWatchResult();
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
@@ -79,7 +90,8 @@ public class UlsWatcherService(
                         // elsewhere: there is no reason to ask FCC whether a license from a
                         // backfilled session was issued, regardless of why this candidate is still
                         // non-terminal.
-                        && c.Session.ImportedHistoricallyUtc == null)
+                        && c.Session.ImportedHistoricallyUtc == null
+                        && (teamIds == null || teamIds.Contains(c.Session.TeamId)))
             .OrderBy(c => c.UlsLastCheckedUtc)
             .Take(MaxLookupsPerRun)
             .ToListAsync(cancellationToken);
@@ -222,7 +234,7 @@ public class UlsWatcherService(
 
         var isConfirmedUpgrade =
             candidate.NewLicenseClass is not null
-            && lookup.OperatorClass == candidate.NewLicenseClass
+            && LicenseClassRevision.IsAtLeast(lookup.OperatorClass, candidate.NewLicenseClass.Value)
             && lookup.EffectiveDateUtc is { } effectiveDate
             && effectiveDate.Date >= sessionDate;
 

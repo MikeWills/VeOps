@@ -51,6 +51,7 @@ and managing its people. If somebody only needs to run sessions, Session Manager
 | Invite VEs to a session | ❌ | ✅ | ✅ | ✅ |
 | File a session with the VEC | ⚠️ view | ✅ | ✅ | ✅ |
 | Delete a session | ❌ | ❌ | ✅ | ✅ |
+| Check now, on Applicant Status | ❌ | ❌ | ✅ | ✅ |
 | **VEs and reports** |
 | VE Directory, tags, import, Discord sync, merge, email | ❌ | ❌ | ✅ | ✅ |
 | Stats, VE Session Counts, Auditioning, Transactions | ❌ | ❌ | ✅ | ✅ |
