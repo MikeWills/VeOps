@@ -205,6 +205,7 @@ builder.Services.AddScoped<JobScheduleService>();
 builder.Services.AddScoped<ExamResultSyncService>();
 builder.Services.AddScoped<UlsWatcherService>();
 builder.Services.AddScoped<ApplicantStatusRefreshService>();
+builder.Services.AddSingleton<ApplicantStatusRefreshGate>();
 // The Renewal Monitor add flow resolves a call sign against ULS before saving, so a typo
 // is rejected while the user is still on the page rather than becoming a row that
 // silently never resolves. Same client the Worker's refresh job uses.

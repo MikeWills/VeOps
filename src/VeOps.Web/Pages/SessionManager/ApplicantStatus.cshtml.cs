@@ -39,6 +39,7 @@ public class ApplicantStatusModel(
     MessageThresholdService thresholds,
     JobScheduleService jobSchedule,
     ApplicantStatusRefreshService refreshService,
+    ApplicantStatusRefreshGate refreshGate,
     TimeProvider timeProvider) : PageModel
 {
     internal const int RecentlyIssuedWindowDays = 7;
@@ -115,15 +116,25 @@ public class ApplicantStatusModel(
             return RedirectToPage(new { teamId = TeamId });
         }
 
-        var blockedFor = await refreshService.SecondsUntilAllowedAsync(CancellationToken.None);
+        var blockedFor = refreshGate.TryClaim(timeProvider.GetUtcNow().UtcDateTime);
         if (blockedFor is not null)
         {
-            TempData["ErrorMessage"] = $"A check just ran — try again in {blockedFor} second(s).";
+            TempData["ErrorMessage"] = blockedFor > 0
+                ? $"A check just ran — try again in {blockedFor} second(s)."
+                : "A check is already running — try again when it finishes.";
             return RedirectToPage(new { teamId = TeamId });
         }
 
-        var (success, message) = (await refreshService.RunAsync(teams, CancellationToken.None)).Describe();
-        TempData[success ? "StatusMessage" : "ErrorMessage"] = message;
+        try
+        {
+            var (success, message) = (await refreshService.RunAsync(teams, CancellationToken.None)).Describe();
+            TempData[success ? "StatusMessage" : "ErrorMessage"] = message;
+        }
+        finally
+        {
+            refreshGate.Release();
+        }
+
         return RedirectToPage(new { teamId = TeamId });
     }
 

@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using VeOps.Core.Data;
 using VeOps.Core.Entities;
 using VeOps.Core.ExamResults;
 using VeOps.Core.Jobs;
@@ -17,36 +15,17 @@ namespace VeOps.Core.Uls;
 /// because a class raised there is what lets the FCC scan match someone issued a different class than
 /// first recorded (HRCC, 2026-12-10).</para>
 ///
-/// <para>Debounced globally, not per team: the FCC mirror is the shared third party, and the number
+/// <para>Limited by <see cref="ApplicantStatusRefreshGate"/>, which the caller claims first. Globally,
+/// not per team: the FCC mirror is the shared third party, and the number
 /// that matters is how often anything asks it.</para>
 /// </summary>
 public class ApplicantStatusRefreshService(
     ExamResultSyncService examResultSyncService,
     UlsWatcherService ulsWatcherService,
-    JobRunHistoryLogger jobRunHistoryLogger,
-    AppDbContext dbContext,
-    TimeProvider timeProvider)
+    JobRunHistoryLogger jobRunHistoryLogger)
 {
     private const string UlsJobName = "ManualUlsWatcher";
     private const string ExamResultJobName = "ManualApplicantStatusExamResultSync";
-
-    public static readonly TimeSpan Debounce = TimeSpan.FromSeconds(60);
-
-    /// <summary>Null when a check may run, else the seconds left to wait.</summary>
-    public async Task<int?> SecondsUntilAllowedAsync(CancellationToken cancellationToken)
-    {
-        var lastStartedUtc = await dbContext.JobRunHistories
-            .Where(j => j.JobName == UlsJobName)
-            .MaxAsync(j => (DateTime?)j.StartedUtc, cancellationToken);
-
-        if (lastStartedUtc is null)
-        {
-            return null;
-        }
-
-        var elapsed = timeProvider.GetUtcNow().UtcDateTime - lastStartedUtc.Value;
-        return elapsed >= Debounce ? null : (int)Math.Ceiling((Debounce - elapsed).TotalSeconds);
-    }
 
     public async Task<ApplicantStatusRefreshResult> RunAsync(IReadOnlyCollection<Team> teams, CancellationToken cancellationToken)
     {
@@ -68,7 +47,7 @@ public class ApplicantStatusRefreshService(
         UlsWatchResult? uls = null;
         var teamIds = teams.Select(t => t.Id).ToList();
         // Global job row (teamId null), like the scheduled scan's own: it is one scan over every
-        // team named, and the debounce above reads this name.
+        // team named.
         if (!await jobRunHistoryLogger.RunAsync(UlsJobName, async ct => uls = await ulsWatcherService.RunForTeamsAsync(teamIds, ct), null, cancellationToken))
         {
             failedSteps++;
