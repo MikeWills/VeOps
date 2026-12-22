@@ -11,7 +11,7 @@ public class ApplicantStatusRefreshResultTests
         var (success, message) = new ApplicantStatusRefreshResult(ClassesRaised: 1, Checked: 5, Granted: 2, LookupFailures: 0, FailedSteps: 0).Describe();
 
         Assert.True(success);
-        Assert.Contains("5 applicant(s) checked", message);
+        Assert.Contains("5 pending applicant(s) checked", message);
         Assert.Contains("2 newly granted", message);
         Assert.Contains("1 license class(es) raised", message);
     }

@@ -53,10 +53,11 @@ public class ApplicantStatusRefreshService(
             failedSteps++;
         }
 
-        return new ApplicantStatusRefreshResult(raised, uls?.CandidatesChecked ?? 0, uls?.CandidatesMarkedGranted ?? 0, uls?.LookupFailures ?? 0, failedSteps);
+        return new ApplicantStatusRefreshResult(raised, uls?.AwaitingGrantChecked ?? 0, uls?.CandidatesMarkedGranted ?? 0, uls?.LookupFailures ?? 0, failedSteps);
     }
 }
 
+/// <param name="Checked">Tested applicants only, to match the list this message sits above. The scan also looks up people who have registered but not tested yet; that total is in Job Run History.</param>
 /// <param name="FailedSteps">Steps that threw. Check before reporting the counts — a total failure reads as zeros, same as nothing to do (#242).</param>
 public record ApplicantStatusRefreshResult(int ClassesRaised, int Checked, int Granted, int LookupFailures, int FailedSteps)
 {
@@ -66,6 +67,6 @@ public record ApplicantStatusRefreshResult(int ClassesRaised, int Checked, int G
             : (true, $"Check finished: {Summary()}.");
 
     private string Summary() =>
-        $"{Checked} applicant(s) checked with the FCC, {Granted} newly granted, {ClassesRaised} license class(es) raised" +
+        $"{Checked} pending applicant(s) checked with the FCC, {Granted} newly granted, {ClassesRaised} license class(es) raised" +
         (LookupFailures > 0 ? $", {LookupFailures} FCC lookup(s) failed" : "");
 }
