@@ -58,7 +58,16 @@ public class UlsWatcherService(
     /// </summary>
     public const int MaxLookupsPerRun = 250;
 
-    public async Task<UlsWatchResult> RunAsync(CancellationToken cancellationToken)
+    /// <summary>The scheduled scan: every team. A plain method so the Worker can pass it as a delegate.</summary>
+    public Task<UlsWatchResult> RunAsync(CancellationToken cancellationToken) =>
+        RunForTeamsAsync(null, cancellationToken);
+
+    /// <summary>
+    /// The same scan, optionally narrowed to some teams — the admin "Check now" on Applicant Status.
+    /// One body for both on purpose: a forced check that ran its own variant would stop being evidence
+    /// about what the scheduled one does. <c>null</c> is every team.
+    /// </summary>
+    public async Task<UlsWatchResult> RunForTeamsAsync(IReadOnlyCollection<int>? teamIds, CancellationToken cancellationToken)
     {
         var result = new UlsWatchResult();
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
@@ -81,7 +90,8 @@ public class UlsWatcherService(
                         // elsewhere: there is no reason to ask FCC whether a license from a
                         // backfilled session was issued, regardless of why this candidate is still
                         // non-terminal.
-                        && c.Session.ImportedHistoricallyUtc == null)
+                        && c.Session.ImportedHistoricallyUtc == null
+                        && (teamIds == null || teamIds.Contains(c.Session.TeamId)))
             .OrderBy(c => c.UlsLastCheckedUtc)
             .Take(MaxLookupsPerRun)
             .ToListAsync(cancellationToken);

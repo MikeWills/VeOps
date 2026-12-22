@@ -231,6 +231,37 @@ public class UlsWatcherServiceTests
         Assert.Equal(0, result.CandidatesMarkedGranted);
     }
 
+    /// <summary>
+    /// The admin "Check now" on Applicant Status runs this same scan, narrowed to the teams the admin
+    /// is looking at — it must not spend lookups on, or move the status of, another team's candidates.
+    /// </summary>
+    [Fact]
+    public async Task RunForTeams_ChecksOnlyThoseTeamsCandidates()
+    {
+        await using var dbContext = CreateContext();
+        var mine = await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000001");
+        await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000002");
+        var teamId = (await dbContext.Candidates.Include(c => c.Session).SingleAsync(c => c.Id == mine.Id)).Session.TeamId;
+        var client = new FakeUlsLookupClient(new());
+
+        var result = await CreateService(dbContext, client).RunForTeamsAsync([teamId], CancellationToken.None);
+
+        Assert.Equal(1, result.CandidatesChecked);
+    }
+
+    /// <summary>Null means every team — what the scheduled job runs, so both paths are one scan.</summary>
+    [Fact]
+    public async Task RunForTeams_WithNoTeamFilter_ChecksEveryone()
+    {
+        await using var dbContext = CreateContext();
+        await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000001");
+        await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000002");
+
+        var result = await CreateService(dbContext, new FakeUlsLookupClient(new())).RunForTeamsAsync(null, CancellationToken.None);
+
+        Assert.Equal(2, result.CandidatesChecked);
+    }
+
     /// <summary>Class alone is insufficient — it would re-confirm someone who already held it walking in.</summary>
     [Fact]
     public async Task Upgrade_ClassMatchesButEffectiveDatePredatesSession_DoesNotMarkGranted()

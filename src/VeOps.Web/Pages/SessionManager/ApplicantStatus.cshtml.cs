@@ -38,6 +38,7 @@ public class ApplicantStatusModel(
     NavBadgeCountService badgeCounts,
     MessageThresholdService thresholds,
     JobScheduleService jobSchedule,
+    ApplicantStatusRefreshService refreshService,
     TimeProvider timeProvider) : PageModel
 {
     internal const int RecentlyIssuedWindowDays = 7;
@@ -88,9 +89,48 @@ public class ApplicantStatusModel(
     /// <summary>When the system next looks for updates, for the line under the title.</summary>
     public NextCheck NextCheck { get; private set; } = new(null, default, "");
 
+    /// <summary>Admins only (SystemAdmin, TeamAdmin) — decides whether the view shows "Check now".</summary>
+    public bool CanCheckNow { get; private set; }
+
+    /// <summary>
+    /// Run the scheduled cycle now for the teams in view: re-read ExamTools results, then check the
+    /// FCC. See <see cref="ApplicantStatusRefreshService"/>. The role check is here rather than an
+    /// attribute because a page handler cannot carry one, and the page itself is open to every role.
+    /// </summary>
+    public async Task<IActionResult> OnPostCheckNowAsync()
+    {
+        var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        if (user.Role is not (UserRole.SystemAdmin or UserRole.TeamAdmin))
+        {
+            return Forbid();
+        }
+
+        var teamIds = accessScope.ResolveViewableTeamIds(user, TeamId);
+        var teams = await dbContext.Teams
+            .Where(t => teamIds == null || teamIds.Contains(t.Id))
+            .ToListAsync();
+
+        if (teams.Count == 0)
+        {
+            return RedirectToPage(new { teamId = TeamId });
+        }
+
+        var blockedFor = await refreshService.SecondsUntilAllowedAsync(CancellationToken.None);
+        if (blockedFor is not null)
+        {
+            TempData["ErrorMessage"] = $"A check just ran — try again in {blockedFor} second(s).";
+            return RedirectToPage(new { teamId = TeamId });
+        }
+
+        var (success, message) = (await refreshService.RunAsync(teams, CancellationToken.None)).Describe();
+        TempData[success ? "StatusMessage" : "ErrorMessage"] = message;
+        return RedirectToPage(new { teamId = TeamId });
+    }
+
     public async Task OnGetAsync()
     {
         var user = await userManager.GetRequiredUserAsync(dbContext, User);
+        CanCheckNow = user.Role is UserRole.SystemAdmin or UserRole.TeamAdmin;
         NextCheck = new NextCheck(
             await jobSchedule.GetStatusAsync(JobSchedules.UlsWatcher, HttpContext.RequestAborted),
             timeProvider.GetUtcNow().UtcDateTime, "Next FCC check");

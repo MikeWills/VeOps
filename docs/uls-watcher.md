@@ -103,6 +103,14 @@ missed tick costs one slot's latency and self-heals. For the same reason the thr
 Cost is one HTTPS request per *non-terminal* candidate per run — 7 on the day it shipped. Terminal
 candidates are excluded by the query, so this does not grow with history.
 
+### "Check now" on Applicant Status (2026-12-21)
+
+SystemAdmin and TeamAdmin can run the cycle on demand, for the teams in view: the ExamTools result sync,
+then this scan (`ApplicantStatusRefreshService`). Results go first because a class raised there can change
+what the scan matches. It calls the scheduled code (`RunForTeamsAsync`; the job passes no team filter)
+rather than a variant, so a forced check is evidence about what the schedule does. Limited to one per
+60 seconds across all teams, and it does not move the next scheduled check.
+
 ## Failure handling
 
 `LookupByFrnAsync` returns **`null`** when the lookup could not be performed (network/HTTP) and
