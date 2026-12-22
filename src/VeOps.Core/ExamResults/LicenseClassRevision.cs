@@ -9,7 +9,7 @@ namespace VeOps.Core.ExamResults;
 /// — once, from whatever elements happened to be graded at the moment of the first poll that saw any
 /// graded element, and never revised. ExamTools grades element by element as VEs enter results, so a
 /// poll landing after Elements 2 and 3 were entered but before Element 4 recorded <b>General</b> for
-/// somebody who had earned <b>Extra</b>. Reported live on Chang Sun (HRCC, 2026-08-18).</para>
+/// somebody who had earned <b>Extra</b>. Reported live (HRCC, 2026-08-18).</para>
 ///
 /// <para><b>Why "never revise" was nearly right.</b> The instinct behind it is correct and worth
 /// keeping: a feed must not overwrite a result the app already recorded. It was simply too blunt in

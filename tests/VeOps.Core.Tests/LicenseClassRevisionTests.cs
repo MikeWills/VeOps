@@ -6,7 +6,7 @@ namespace VeOps.Core.Tests;
 /// <summary>
 /// Issue #437 — a partially-graded sitting froze the license class too low, permanently.
 ///
-/// <para><b>Reported live on Chang Sun (HRCC, 2026-08-18):</b> ExamTools showed Elements 2, 3 and 4
+/// <para><b>Reported live (HRCC, 2026-08-18):</b> ExamTools showed Elements 2, 3 and 4
 /// all passed — Extra — while the app recorded <c>Unlicensed → General</c> and would never revise
 /// it. ExamTools grades element by element as VEs enter results, so a poll landing after E2 and E3
 /// were entered but before E4 wrote General and stopped looking.</para>

@@ -145,7 +145,7 @@ No new backing fields — both sections are plain filters over `Candidate`/`Init
 
 ## A partially-graded sitting froze the class too low (corrected 2026-08-20, #437)
 
-**Reported live on Chang Sun at HRCC.** ExamTools showed Elements 2, 3 and 4 all passed — Extra —
+**Reported live at HRCC.** ExamTools showed Elements 2, 3 and 4 all passed — Extra —
 while the app recorded `Unlicensed → General` and would never revise it.
 
 The class used to be written under `if (NewLicenseClass is null)`: once, from whatever elements were
@@ -173,7 +173,7 @@ anybody.
 `lookup.OperatorClass == candidate.NewLicenseClass`. A class frozen too low never matches what FCC
 reports, so an **upgrading** candidate would never reach `Granted` and would sit pending
 indefinitely — the same failure that file documents for 20 real candidates, reached through a
-different door. A first-time licensee like Chang Sun is spared it, because `isNewLicense` matches on
+different door. A first-time licensee, as this one was, is spared it, because `isNewLicense` matches on
 grant date regardless of class.
 
 ⚠️ **Counting had to move with it.** `CandidatesBackfilledLicenseClass` used to key off "is this
@@ -184,11 +184,11 @@ before it shipped.
 
 ### The closed-session bound shut the repair route (same day, follow-up)
 
-Mike asked the obvious next question — *would a manual refresh fix Chang Sun?* — and the answer as
+Mike asked the obvious next question — *would a manual refresh fix this candidate?* — and the answer as
 first shipped was **no**, which made the fix unable to repair the case that prompted it.
 
 `SyncSessionAsync` (the "Refresh now" path) removes the 14-day `ResultSyncWindow`, but it calls the
-same `SyncSessionCandidatesAsync` and so inherited the same per-candidate gate. Chang Sun is Tested,
+same `SyncSessionCandidatesAsync` and so inherited the same per-candidate gate. The candidate is Tested,
 has a class, and their session is finalized in ExamTools — so all three clauses were false and they
 were skipped on both paths.
 
