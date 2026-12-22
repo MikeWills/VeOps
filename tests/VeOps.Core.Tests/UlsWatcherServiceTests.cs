@@ -186,6 +186,82 @@ public class UlsWatcherServiceTests
         Assert.Equal(effective, updated.LicenseGrantDateUtc);
     }
 
+    /// <summary>
+    /// Stephen Weber (HRCC, 2026-12-10): tested for General and Extra, and the VEC filed only the
+    /// Extra upgrade (it carries the General proof). The FCC therefore issued Extra, which
+    /// "equals the expected class" never matched, leaving a granted license pending forever. A class
+    /// at or above the one expected, effective on/after the session, is the grant.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_FccIssuedAHigherClassThanExpected_MarksGranted()
+    {
+        await using var dbContext = CreateContext();
+        await SeedCandidateAsync(dbContext, newLicenseClass: LicenseClass.General, initialLicenseClass: LicenseClass.Technician);
+        var client = new FakeUlsLookupClient(new()
+        {
+            ["0038704029"] = ActiveLicense(
+                grantDate: new DateTime(2018, 4, 10, 0, 0, 0, DateTimeKind.Utc),
+                effectiveDate: new DateTime(2026, 7, 30, 0, 0, 0, DateTimeKind.Utc),
+                operatorClass: LicenseClass.Extra,
+                callSign: "KB9SVW")
+        });
+
+        var result = await CreateService(dbContext, client).RunAsync(CancellationToken.None);
+
+        Assert.Equal(1, result.CandidatesMarkedGranted);
+        Assert.Equal(CandidateApplicationStatus.Granted, (await dbContext.Candidates.SingleAsync()).ApplicationStatus);
+    }
+
+    /// <summary>A LOWER class than expected is not the grant: Extra was expected, General is only part of it.</summary>
+    [Fact]
+    public async Task Upgrade_FccIssuedALowerClassThanExpected_DoesNotMarkGranted()
+    {
+        await using var dbContext = CreateContext();
+        await SeedCandidateAsync(dbContext, newLicenseClass: LicenseClass.Extra, initialLicenseClass: LicenseClass.Technician);
+        var client = new FakeUlsLookupClient(new()
+        {
+            ["0038704029"] = ActiveLicense(
+                grantDate: new DateTime(2018, 4, 10, 0, 0, 0, DateTimeKind.Utc),
+                effectiveDate: new DateTime(2026, 7, 30, 0, 0, 0, DateTimeKind.Utc),
+                operatorClass: LicenseClass.General)
+        });
+
+        var result = await CreateService(dbContext, client).RunAsync(CancellationToken.None);
+
+        Assert.Equal(0, result.CandidatesMarkedGranted);
+    }
+
+    /// <summary>
+    /// The admin "Check now" on Applicant Status runs this same scan, narrowed to the teams the admin
+    /// is looking at — it must not spend lookups on, or move the status of, another team's candidates.
+    /// </summary>
+    [Fact]
+    public async Task RunForTeams_ChecksOnlyThoseTeamsCandidates()
+    {
+        await using var dbContext = CreateContext();
+        var mine = await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000001");
+        await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000002");
+        var teamId = (await dbContext.Candidates.Include(c => c.Session).SingleAsync(c => c.Id == mine.Id)).Session.TeamId;
+        var client = new FakeUlsLookupClient(new());
+
+        var result = await CreateService(dbContext, client).RunForTeamsAsync([teamId], CancellationToken.None);
+
+        Assert.Equal(1, result.CandidatesChecked);
+    }
+
+    /// <summary>Null means every team — what the scheduled job runs, so both paths are one scan.</summary>
+    [Fact]
+    public async Task RunForTeams_WithNoTeamFilter_ChecksEveryone()
+    {
+        await using var dbContext = CreateContext();
+        await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000001");
+        await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000002");
+
+        var result = await CreateService(dbContext, new FakeUlsLookupClient(new())).RunForTeamsAsync(null, CancellationToken.None);
+
+        Assert.Equal(2, result.CandidatesChecked);
+    }
+
     /// <summary>Class alone is insufficient — it would re-confirm someone who already held it walking in.</summary>
     [Fact]
     public async Task Upgrade_ClassMatchesButEffectiveDatePredatesSession_DoesNotMarkGranted()

@@ -203,3 +203,11 @@ applicant-detail call per candidate, once, which is what they asked for. What it
 allowed to speak for — overruling a Session Manager's verdict by pressing a button would be a much
 easier accident than the scheduled job doing it.
 
+### A pending application is never "settled" (2026-12-21)
+
+"Tested + has a class + session closed" is not enough to stop re-reading a candidate. HRCC, 2026-12-10:
+a candidate's General result was read, Element 4 was entered after the session closed, and the scheduled
+scan never looked again — he stayed Unmatched while the FCC had issued Extra; only the session Refresh
+(which lifts the settled gate) repaired it. `IsSettledForNow` now also requires a terminal application
+status (Granted, Failed, NotTested), so the scan keeps re-reading anyone still waiting on the FCC — a
+handful of calls, ending when they are Granted — and everyone terminal still costs nothing.
