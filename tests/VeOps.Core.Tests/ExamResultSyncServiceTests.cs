@@ -641,7 +641,7 @@ public class ExamResultSyncServiceTests
         Assert.Empty(client.DetailFetches);
     }
     // ---- Issue #437: a partially-graded sitting froze the class too low -----------------------
-    // Reported live on Chang Sun (HRCC, 2026-08-18): E2, E3 and E4 all passed, recorded as General.
+    // Reported live (HRCC, 2026-08-18): E2, E3 and E4 all passed, recorded as General.
 
     private static ExamToolsExamResult PassedElement(int element) =>
         new() { Element = element, Graded = true, Passed = true };
@@ -729,7 +729,7 @@ public class ExamResultSyncServiceTests
     // ---- #437 follow-up: the manual refresh must be able to repair a settled candidate ---------
     // The closed-session bound added with #437 kept the scheduled scan cheap, and closed the repair
     // path for exactly the population that needs it: a class frozen too low is almost always noticed
-    // AFTER the session is finalized, which is how Chang Sun was found. A human pressing "Refresh"
+    // AFTER the session is finalized, which is how the live case was found. A human pressing "Refresh"
     // is an explicit request to re-read, so it ignores the settled gate.
 
     /// <summary>The repair route. Session closed, candidate Tested with a class already — the state

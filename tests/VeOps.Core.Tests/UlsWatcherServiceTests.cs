@@ -262,6 +262,25 @@ public class UlsWatcherServiceTests
         Assert.Equal(2, result.CandidatesChecked);
     }
 
+    /// <summary>
+    /// The scan covers registered people who have not tested yet; Applicant Status does not list them.
+    /// "Check now" reported 13 checked above a list of 4 (2026-12-22), so the two are counted apart.
+    /// </summary>
+    [Fact]
+    public async Task SomeoneNotYetTested_IsLookedUp_ButNotCountedAsAwaitingGrant()
+    {
+        await using var dbContext = CreateContext();
+        await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000001");
+        var registeredOnly = await SeedCandidateAsync(dbContext, frnOrCallSign: "0000000002");
+        registeredOnly.Tested = false;
+        await dbContext.SaveChangesAsync();
+
+        var result = await CreateService(dbContext, new FakeUlsLookupClient(new())).RunAsync(CancellationToken.None);
+
+        Assert.Equal(2, result.CandidatesChecked);
+        Assert.Equal(1, result.AwaitingGrantChecked);
+    }
+
     /// <summary>Class alone is insufficient — it would re-confirm someone who already held it walking in.</summary>
     [Fact]
     public async Task Upgrade_ClassMatchesButEffectiveDatePredatesSession_DoesNotMarkGranted()

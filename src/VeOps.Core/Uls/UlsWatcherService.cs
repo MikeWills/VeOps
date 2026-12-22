@@ -97,6 +97,7 @@ public class UlsWatcherService(
             .ToListAsync(cancellationToken);
 
         result.CandidatesChecked = candidates.Count;
+        result.AwaitingGrantChecked = candidates.Count(c => c.Tested);
 
         foreach (var candidate in candidates)
         {

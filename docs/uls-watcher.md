@@ -111,6 +111,11 @@ what the scan matches. It calls the scheduled code (`RunForTeamsAsync`; the job 
 rather than a variant, so a forced check is evidence about what the schedule does. Limited to one per
 60 seconds across all teams, and it does not move the next scheduled check.
 
+The message counts only applicants who have tested (`AwaitingGrantChecked`), because that is who the page
+lists. The scan itself also looks up people registered for a session but not yet tested; Job Run History
+shows that larger total. The first version put it in the message and read "13 checked" above a list of 4
+(2026-12-22).
+
 ## Failure handling
 
 `LookupByFrnAsync` returns **`null`** when the lookup could not be performed (network/HTTP) and
