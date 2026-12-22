@@ -1,6 +1,6 @@
 # VE Ops
 
-[![CI](https://img.shields.io/github/actions/workflow/status/MikeWills/VeOps/ci.yml?branch=main&label=build)](https://github.com/MikeWills/VeOps/actions/workflows/ci.yml)
+[![CI](https://github.com/MikeWills/VeOps/actions/workflows/ci.yml/badge.svg)](https://github.com/MikeWills/VeOps/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/MikeWills/VeOps)](LICENSE)
 
 Automation for the mundane half of running an amateur radio exam session.
