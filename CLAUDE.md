@@ -127,6 +127,11 @@ which is "here's what was built and why, mostly historical.")
 One-line-or-two pointer per feature, newest first — full design rationale lives in the linked
 `/docs/*.md` file, not here. See "Documentation Structure" below for the policy this follows.
 
+- **Applicants stuck after the FCC granted them, "Check now", and results on the roster (#628, #630,
+  2026-12-21).** See `docs/uls-watcher.md` and `docs/exam-result-license-class.md`. A candidate still
+  waiting on the FCC is never "settled", so a grade entered late is picked up by the schedule; an FCC
+  class above the expected one counts as granted; admins can run the cycle from Applicant Status.
+
 - **A series of sessions, made once, and the Create sessions defaults (#603-#621, 2026-12-11).** See
   `docs/booking.md`'s "A series of sessions, made once" and `docs/examtools-session-fields.md`. Create
   sessions makes one session or a dated series (no standing job), with VEC, event name and maximum
@@ -220,26 +225,6 @@ One-line-or-two pointer per feature, newest first — full design rationale live
   converting** — safe here because exactly one production session was overridden and its operator
   had meant the new sense all along, but there is no safe automatic conversion in general, since
   retained and remit are only interchangeable when what was collected is known and right.
-
-- **A user manual, in `docs/wiki`, published to the GitHub wiki on merge (2026-09-09).** See
-  `docs/wiki/About-this-wiki.md`. **The mechanism is ported from the sibling Course Ops repo**
-  (`AprsWebTracker`) rather than reinvented — `scripts/build_wiki.py` + `publish-wiki.yml`, kept
-  close to that copy on purpose. `docs/wiki/` is the master copy and the wiki checkout is emptied
-  and rewritten every run, so **an edit made in the GitHub wiki editor is destroyed by the next
-  merge** and a deleted page actually disappears. Authoring is one form that works in both places:
-  `README.md` is the landing page (published as `Home`, and what github.com renders for the
-  folder), sibling links carry `.md`, links into the rest of `/docs` use `../`, images live in
-  `images/` — the build strips, absolutises and repoints each in turn. Sidebar and footer are
-  generated, so they are not files to edit. The split against `/docs` is *audience*: how to **use**
-  the app by role here, how it **works** beside the code, the test being whether a page stops being
-  true when the code changes. Shape is role guides that route, task pages written once and shared
-  by every role allowed to follow them, and each fact stated once (permissions in
-  `Roles-and-Permissions`, vocabulary in `Glossary`) — deliberately not one manual per role, which
-  is five copies to keep in step. **No screenshots yet**: every admin screen is `[Authorize]`d so
-  capture needs Mike signed in first, and `docs/wiki/images/README.md` carries the hard rule that
-  they may only ever come from the fake WX0MIK team, this repo and its wiki being public.
-
-
 
 **Kept here vs. `CHANGELOG.md`:** this section is a bounded, recent-only window (rule of thumb: cap
 around 10 entries), since CLAUDE.md is read in full on every conversation turn and this is the one
@@ -441,7 +426,7 @@ To pick up updates: `/plugin marketplace update claude-tools`
 - **`PaymentEligibilityWindow` (30 days from session start) silently caps two values a team can now set past it.** It bounds `FccFeeOutstanding` and `PaymentUnpaid` — the historical-import guard, and rightly so — but since #401 PR2 those triggers' hours are per-team with a one-year ceiling on the form. A rule set beyond the window never fires, and nothing fails: no send, no error, no marker. The Message Rules form shows a caution rather than refusing, because the real headroom is 30 days *minus* however long the FCC took to enter the application, which nobody knows in advance. **Changing the window now changes what a team's configuration is allowed to mean**, not just what the code does.
 - **A POST form on a filtered list page needs BOTH an explicit `action=` and `asp-antiforgery="true"` — each half fixes a bug the other half causes.** `asp-page-handler` builds the form action from the route only and **drops the query string**, so posting an action from a filtered/paged list silently redirects back to the unfiltered first page (found on the Sessions row-action menu, 2026-07-30). The fix is an explicit `action="@Model.BuildActionUrl("Handler")"`. But `FormTagHelper` only auto-emits the antiforgery token when *it* generated the action — with an explicit `action=` the token disappears, and every POST then 400s in the antiforgery middleware **before reaching the app, logging nothing server-side** (the symptom is a browser error page with a completely silent log, which reads like the request never happened). `asp-antiforgery="true"` restores it. Any future list page with row-level POST actions needs both, plus a `BuildActionUrl`-style helper so the redirect target keeps the same filter state.
 - **`wireless2.fcc.gov` (ULS's own web UI) returns Akamai "Access Denied" (HTTP 403) to automated requests, and has done so for at least one manual browser attempt too.** This is why `FccUlsLinks` ships the *license* deep link (`UlsSearch/license.jsp?licKey=…`, whose shape is verified — ExamTools links to exactly it) but deliberately **not** an application deep link: the `applView.jsp?applID=…` shape has never been confirmed against a working response, and an unverified link would send a Session Manager to a dead page. `exam.tools`' own ULS mirror is unaffected and is what the app actually calls.
-- **The FCC bulk-file constraints are historical as of 2026-07-31** — the weekly-snapshot staleness, the day-name publication schedule, the Sunday-file-is-empty trap, and the `AM.dat`/Grant-Date upgrade behaviour all described a subsystem this app no longer runs. They are preserved in `docs/fcc-uls-watcher.md` (marked as removed) because the *matching rules* they justify are still enforced in `UlsWatcherService`. The one that still bites day-to-day: **FCC's Grant Date does NOT advance on a class upgrade — the effective/last-action date does**, so any "did this exam produce a result?" check written against grant date is correct for a first-time licensee and permanently false for an upgrade. Confirming an upgrade needs the operator class matching `NewLicenseClass` **and** the effective date on/after the session; neither alone is sufficient. See `docs/uls-watcher.md`.
+- **The FCC bulk-file constraints are historical as of 2026-07-31** — the weekly-snapshot staleness, the day-name publication schedule, the Sunday-file-is-empty trap, and the `AM.dat`/Grant-Date upgrade behaviour all described a subsystem this app no longer runs. They are preserved in `docs/fcc-uls-watcher.md` (marked as removed) because the *matching rules* they justify are still enforced in `UlsWatcherService`. The one that still bites day-to-day: **FCC's Grant Date does NOT advance on a class upgrade — the effective/last-action date does**, so any "did this exam produce a result?" check written against grant date is correct for a first-time licensee and permanently false for an upgrade. Confirming an upgrade needs an operator class of `NewLicenseClass` **or higher** (the VEC may file only the top upgrade) **and** the effective date on/after the session; neither alone is sufficient. See `docs/uls-watcher.md`.
 - **An "exclude this row" predicate written as `x.Id != someNullableInt` matches NOTHING when the
   value is null, and the InMemory provider won't reproduce it.** SQL `Id <> NULL` is NULL, not true,
   so a uniqueness check shaped `AnyAsync(v => v.Id != excludingId && ...)` returns zero rows on the

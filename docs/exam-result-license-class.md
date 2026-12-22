@@ -159,7 +159,8 @@ Two guards had to change, and the second is why nobody noticed sooner:
 - The write guard, now `LicenseClassRevision.ShouldReplace` — **revise upward, never downward.**
 - The scan filter, which stopped fetching a Tested candidate who already had a class **at all**, so
   the later element could not be observed even in principle. It now keeps re-reading until
-  `ExamToolsClosedUtc` is set.
+  `ExamToolsClosedUtc` is set *(and, since 2026-12-21, until the application is finished too — see
+  below)*.
 
 **Why upward-only is safe rather than merely convenient:** within one sitting the class can only go
 up, because a VE team never re-administers an element a candidate already holds credit for — the same
@@ -206,8 +207,16 @@ easier accident than the scheduled job doing it.
 ### A pending application is never "settled" (2026-12-21)
 
 "Tested + has a class + session closed" is not enough to stop re-reading a candidate. HRCC, 2026-12-10:
-a candidate's General result was read, Element 4 was entered after the session closed, and the scheduled
-scan never looked again — he stayed Unmatched while the FCC had issued Extra; only the session Refresh
+a candidate's General result was read, Element 4 was apparently entered after the session closed, and the
+scheduled scan never looked again — the candidate stayed Unmatched while the FCC had issued Extra; only the session Refresh
 (which lifts the settled gate) repaired it. `IsSettledForNow` now also requires a terminal application
 status (Granted, Failed, NotTested), so the scan keeps re-reading anyone still waiting on the FCC — a
 handful of calls, ending when they are Granted — and everyone terminal still costs nothing.
+
+### The result on the session roster (2026-12-21)
+
+The session page's **Result** column shows the stored class transition ("Technician → General"),
+"Did not pass" for a Failed candidate, or a dash (`LicenseClassFormatter.FormatResult`). Failed is checked
+first, because a Session Manager's verdict stands even if a class was recorded earlier. **Individual
+elements are not shown because they are not stored**: the sync reads them to derive the class and discards
+them, so a passed General with a failed Extra attempt reads only as "Technician → General".

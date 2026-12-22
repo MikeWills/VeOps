@@ -8,6 +8,24 @@ that window, or immediately if it's phase-numbered work already summarized in "C
 design rationale for any entry still lives in its linked `/docs/*.md` file, not here or in
 CLAUDE.md — this file, like CLAUDE.md's Change Log, is pointers only.
 
+- **A user manual, in `docs/wiki`, published to the GitHub wiki on merge (2026-09-09).** See
+  `docs/wiki/About-this-wiki.md`. **The mechanism is ported from the sibling Course Ops repo**
+  (`AprsWebTracker`) rather than reinvented — `scripts/build_wiki.py` + `publish-wiki.yml`, kept
+  close to that copy on purpose. `docs/wiki/` is the master copy and the wiki checkout is emptied
+  and rewritten every run, so **an edit made in the GitHub wiki editor is destroyed by the next
+  merge** and a deleted page actually disappears. Authoring is one form that works in both places:
+  `README.md` is the landing page (published as `Home`, and what github.com renders for the
+  folder), sibling links carry `.md`, links into the rest of `/docs` use `../`, images live in
+  `images/` — the build strips, absolutises and repoints each in turn. Sidebar and footer are
+  generated, so they are not files to edit. The split against `/docs` is *audience*: how to **use**
+  the app by role here, how it **works** beside the code, the test being whether a page stops being
+  true when the code changes. Shape is role guides that route, task pages written once and shared
+  by every role allowed to follow them, and each fact stated once (permissions in
+  `Roles-and-Permissions`, vocabulary in `Glossary`) — deliberately not one manual per role, which
+  is five copies to keep in step. **No screenshots yet**: every admin screen is `[Authorize]`d so
+  capture needs Mike signed in first, and `docs/wiki/images/README.md` carries the hard rule that
+  they may only ever come from the fake WX0MIK team, this repo and its wiki being public.
+
 - **The codebase is `VeOps` now, the server still isn't (2026-09-06).** See
   `docs/veops-rename.md`. Namespaces, the three projects and their assemblies, the solution
   (`VeOps.slnx`), the design-handoff folder, every doc, and the GitHub repo all moved from

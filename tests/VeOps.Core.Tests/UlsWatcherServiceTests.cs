@@ -187,7 +187,7 @@ public class UlsWatcherServiceTests
     }
 
     /// <summary>
-    /// Stephen Weber (HRCC, 2026-12-10): tested for General and Extra, and the VEC filed only the
+    /// Seen live (HRCC, 2026-12-10): a candidate tested for General and Extra, and the VEC filed only the
     /// Extra upgrade (it carries the General proof). The FCC therefore issued Extra, which
     /// "equals the expected class" never matched, leaving a granted license pending forever. A class
     /// at or above the one expected, effective on/after the session, is the grant.
@@ -203,7 +203,7 @@ public class UlsWatcherServiceTests
                 grantDate: new DateTime(2018, 4, 10, 0, 0, 0, DateTimeKind.Utc),
                 effectiveDate: new DateTime(2026, 7, 30, 0, 0, 0, DateTimeKind.Utc),
                 operatorClass: LicenseClass.Extra,
-                callSign: "KB9SVW")
+                callSign: "KB9ZZZ")
         });
 
         var result = await CreateService(dbContext, client).RunAsync(CancellationToken.None);

@@ -14,6 +14,8 @@ rather than here, because they're read with a terminal open. This page is the wa
 | A candidate got no email, or one with a blank link | Session Manager | [Candidate did not get email](../runbooks/candidate-did-not-get-email.md) |
 | Money arrived that matches nobody | Session Manager | **Unmatched Payments** in the app — usually they paid from a different address |
 | Passed weeks ago, still no call sign | Nobody, usually | **Applicant Status**. The FCC is slow; the app is already chasing the fee |
+| The FCC shows the license, but the app says pending | Team Admin | Press **Check now** on **Applicant Status** |
+| The **Result** column is blank or shows too low a class | Session Manager | Press **Refresh session** on the session page |
 
 ## A session is affected
 

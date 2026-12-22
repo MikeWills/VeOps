@@ -776,9 +776,9 @@ public class ExamResultSyncServiceTests
     }
 
     /// <summary>
-    /// Stephen Weber (HRCC, 2026-12-10): General read first, Element 4 entered after the session
+    /// Seen live (HRCC, 2026-12-10): General read first, Element 4 apparently entered after the session
     /// closed. "Tested + class + closed" looked settled, so the scheduled scan never looked again and
-    /// he sat Unmatched while the FCC had already issued him Extra; only a manual Refresh repaired
+    /// the candidate sat Unmatched while the FCC had already issued Extra; only a manual Refresh repaired
     /// it. A candidate whose application is still pending is not settled — and that is a handful of
     /// calls, not the whole closed session.
     /// </summary>
