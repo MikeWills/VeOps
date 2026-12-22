@@ -219,13 +219,14 @@
             <th>Registered</th>
             <th>Payment</th>
             <th>Tested</th>
+            <th>Result</th>
             <th></th>
         </tr>
     </thead>
     <tbody>
         @if (Model.Candidates.Count == 0)
         {
-            <tr><td colspan="6">No candidates registered for this session yet.</td></tr>
+            <tr><td colspan="7">No candidates registered for this session yet.</td></tr>
         }
         @foreach (var candidate in Model.Candidates)
         {
@@ -296,6 +297,7 @@
                     }
                 </td>
                 <td data-sort-value="@(candidate.Tested ? 1 : 0)"><span class="tested-check @(candidate.Tested ? "on" : "")">@if (candidate.Tested) { <i class="bi bi-check-lg" aria-hidden="true"></i> } else { <text>·</text> }</span></td>
+                <td data-sort-value="@candidate.ResultLine">@candidate.ResultLine</td>
                 <td class="row-actions">
                     @if (!Model.CanRunDayOfActions)
                     {

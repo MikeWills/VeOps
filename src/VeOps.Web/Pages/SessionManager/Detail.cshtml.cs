@@ -564,6 +564,7 @@ public class DetailModel(
             refundChip?.Label,
             amountMismatchLine,
             candidate.Tested,
+            LicenseClassFormatter.FormatResult(candidate),
             can.CanResendConfirmation,
             // The one capability that is not shared: the roster acts on the row's primary payment,
             // where the detail page offers it per payment.
@@ -648,6 +649,8 @@ public class DetailModel(
         string? RefundChipLabel,
         string? AmountMismatchLine,
         bool Tested,
+        /// <summary>What they earned ("Technician → General"), "Did not pass", or a dash when there is no result yet.</summary>
+        string ResultLine,
         bool CanResendConfirmation,
         bool CanMarkPaid,
         bool CanMarkFailed,

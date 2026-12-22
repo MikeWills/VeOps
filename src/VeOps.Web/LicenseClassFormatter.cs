@@ -15,6 +15,15 @@ public static class LicenseClassFormatter
     public static string? FormatTransition(LicenseClass? initial, LicenseClass? newClass) =>
         initial is { } i && newClass is { } n ? $"{FormatClass(i)} → {FormatClass(n)}" : null;
 
+    /// <summary>
+    /// The outcome of one sitting, for the session roster. Failed is checked first: a Session
+    /// Manager can mark someone failed after a class was recorded, and that verdict stands.
+    /// </summary>
+    public static string FormatResult(Candidate candidate) =>
+        candidate.ApplicationStatus == CandidateApplicationStatus.Failed
+            ? "Did not pass"
+            : FormatTransition(candidate.InitialLicenseClass, candidate.NewLicenseClass) ?? "—";
+
     private static string FormatClass(LicenseClass licenseClass) =>
         licenseClass == LicenseClass.None ? "Unlicensed" : licenseClass.ToString();
 }
