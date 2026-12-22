@@ -57,6 +57,9 @@ Two buttons matter, and a Team Lead can press both if you are not there:
 This is the part with real work in it.
 
 1. **Results.** Exam results sync from ExamTools once the session is graded. You do not enter them.
+   The **Result** column on the session page shows what each person earned, such as "Technician →
+   General", or "Did not pass". A dash means there is no result yet; press **Refresh session** to
+   read ExamTools again. It shows the license class earned, not each exam element.
 2. **Submit to VEC.** File the session with the VEC from the session's page. ⚠️ **Never press
    submit twice after an `Unknown` result.** The VEC cannot de-duplicate and cannot unsend; a
    missing receipt is not proof that nothing was filed. The recovery procedure is
@@ -69,7 +72,8 @@ This is the part with real work in it.
    waiting on a grant, across all your sessions. The app watches the FCC and moves them along on its
    own; the screen exists for when somebody asks. The line under the title, **Next FCC check**, says
    when the app will look at the FCC next (the **Renewal Monitor** has the same for license checks).
-   Times are Eastern, and "in 1 hour" is rounded down.
+   Times are Eastern, and "in 1 hour" is rounded down. A Team Admin can press **Check now** instead
+   of waiting.
 
    ![Applicant Status: candidates pending an FCC grant with days waiting, and a Recently issued list showing new call signs](images/applicant-status.png)
 4. **Unmatched Payments.** A payment that arrived without matching a candidate lands here for you to

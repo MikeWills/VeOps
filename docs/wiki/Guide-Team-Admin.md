@@ -82,6 +82,14 @@ day that changes. Then use the bulk-email screen off **Applicant Status** to tel
 what is going on. That screen needs one specific team picked, because the message goes out over
 that team's own mail credentials.
 
+## Checking on applicants right away
+
+**Check now** on **Applicant Status** reads exam results from ExamTools again and then checks the FCC,
+instead of waiting for the next scheduled check. It covers the team you have picked, or all of your
+teams. Use it when you are following up on somebody who looks stuck.
+
+You can start one check a minute. It does not change when the next scheduled check runs.
+
 ## Watching the machinery
 
 | Screen | Read it when |
