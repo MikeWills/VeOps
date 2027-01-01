@@ -34,6 +34,7 @@ public class NoIndexingTests : IClassFixture<WebAppFactory>
     [InlineData("/")]
     [InlineData("/Account/Login")]
     [InlineData("/Privacy")]
+    [InlineData("/Terms")]
     [InlineData("/css/app.css")]
     public async Task EveryResponse_CarriesNoIndexHeader(string path)
     {

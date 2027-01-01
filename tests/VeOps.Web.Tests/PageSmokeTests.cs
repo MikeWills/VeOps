@@ -266,6 +266,7 @@ public class PageSmokeTests : IAsyncLifetime
     [InlineData("/Account/ForgotPassword")]
     [InlineData("/Account/AccessDenied")]
     [InlineData("/Privacy")]
+    [InlineData("/Terms")]
     [InlineData("/Error")]
     [InlineData("/")]
     [InlineData("/VeSelfService/Enter")]
