@@ -88,10 +88,17 @@ NuGet package needs sign-off per CLAUDE.md). It models the one property the suit
 token dies when the security stamp rotates — and deliberately nothing else; expiry and signing are
 Identity's job.
 
-## Not yet verified live
+## Checking that it can send
 
-**No SMTP has ever been configured on any deployment** (see
-[issue #181](https://github.com/MikeWills/VeOps/issues/181)), so nothing in this app has
-sent a real email — including this. The flow is unit-tested end to end with a fake sender, but the
-first real send will be the first real proof. Configure Admin → System Settings → System Email, then
-walk one reset through with a throwaway account before relying on it.
+Verified live 2026-12-31, when a production reset arrived after a rejected SMTP password was replaced.
+
+**Admin → System Settings → System Email → Send test email** sends one message to the signed-in admin
+with the saved settings, and shows the mail server's error if it is refused (#633). Use it after any
+change there: the forgot-password page hides send failures on purpose, so without it a wrong password
+appears only in the server log as `Password reset email failed to send`.
+
+Each team's own SMTP settings have the same button (Team Settings → Email), which needs the team's From
+address saved too. It works while the team's email is muted, because it goes only to the admin who pressed it.
+A team test says only whether the login was
+rejected or the send failed; the full error is in the server log, because a Team Admin chooses the host and
+detailed connection errors would let the button probe the internal network. Both are `EmailTestService`. A pass means the mail server accepted the message, not that it reached an inbox.
