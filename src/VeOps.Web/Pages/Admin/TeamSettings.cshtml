@@ -171,10 +171,17 @@ else
             </form>
 
             <div class="section-head" style="margin-top:28px;"><h2>Discord</h2></div>
+            @if (Model.DiscordBotInviteUrl is { } botInviteUrl)
+            {
+                <p style="margin:0 0 4px;">
+                    <a class="btn-secondary btn-sm" href="@botInviteUrl" target="_blank" rel="noopener noreferrer">Add the bot to your Discord server <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+                </p>
+                <p class="session-sub">You need the Manage Server permission in Discord. Then right-click your server, choose Copy Server ID (turn on Developer Mode in Discord's Advanced settings to see it), and paste it below.</p>
+            }
             <form method="post" asp-page-handler="UpdateDiscord">
                 <input type="hidden" name="TeamId" value="@Model.TeamId" />
                 <input type="hidden" name="Tab" value="@Model.ActiveTab" />
-                <div class="field" style="max-width:280px;"><label for="discordGuildId">Guild ID</label><input id="discordGuildId" name="guildId" value="@Model.Team.DiscordGuildId" /></div>
+                <div class="field" style="max-width:280px;"><label for="discordGuildId">Server ID</label><input id="discordGuildId" name="guildId" value="@Model.Team.DiscordGuildId" /></div>
                 <div class="field" style="max-width:420px;">
                     <label for="discordMentionableRoleIds">Roles this team may mention</label>
                     <input id="discordMentionableRoleIds" name="mentionableRoleIds" value="@Model.Team.DiscordMentionableRoleIds" placeholder="e.g. 1042938475610293847" />

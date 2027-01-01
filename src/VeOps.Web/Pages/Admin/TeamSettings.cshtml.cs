@@ -6,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Admin;
 using VeOps.Core.Authorization;
 using VeOps.Core.Booking;
+using Microsoft.Extensions.Options;
 using VeOps.Core.Data;
+using VeOps.Core.Discord;
 using VeOps.Core.Entities;
 
 namespace VeOps.Web.Pages.Admin;
@@ -28,7 +30,8 @@ namespace VeOps.Web.Pages.Admin;
 public class TeamSettingsModel(
     AppDbContext dbContext, UserManager<User> userManager, AdminAccessScope adminAccessScope,
     TeamSettingsService teamSettingsService,
-    TeamLocationService locationService) : PageModel
+    TeamLocationService locationService,
+    IOptions<DiscordOptions> discordOptions) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public int? TeamId { get; set; }
@@ -56,6 +59,9 @@ public class TeamSettingsModel(
     public AvailableLocations? OfferedLocations { get; private set; }
 
     public bool IsSystemAdmin { get; private set; }
+
+    /// <summary>Adds the shared bot to a Discord server; null when this deployment has no Discord client ID set.</summary>
+    public string? DiscordBotInviteUrl => discordOptions.Value.BotInviteUrl;
 
     /// <summary>Label for the team-picker trigger. "Select a team…" rather than "All teams" — this page edits one team's configuration, so there is no merged view to fall back to.</summary>
     public string TeamSummaryLabel { get; private set; } = "Select a team…";

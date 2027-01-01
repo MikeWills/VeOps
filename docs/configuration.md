@@ -18,6 +18,7 @@ Three exceptions, all deliberate:
 | Credential | Where | Why |
 |---|---|---|
 | `Discord:BotToken` | user-secret / env var, shared | One bot serves every team; each team supplies only its own `DiscordGuildId` |
+| `Discord:ClientId` | config value for Web, shared, not a secret | Shows the "Add the bot" link in Team Settings. Blank hides it |
 | `Authentication:Google:*`, `Authentication:Microsoft:*` | user-secret / env var, shared | OAuth apps are registered per deployment, not per team |
 | `SystemSmtp*` | `SystemSettings` (deployment-wide) | Account mail — password reset — is not any one team's candidate mail |
 
@@ -81,7 +82,7 @@ dotnet user-secrets set "Discord:BotToken" "<token>" --project src/VeOps.Worker
 
 Each team then sets its own `DiscordGuildId` — not a secret, and `null`/`0` reads as "not configured"
 the same as a missing token. **The shared bot must be invited into that team's Discord server** before
-events will create.
+events will create; Team Settings → Connections has the link once `Discord:ClientId` is set.
 
 Creating the Zoom Server-to-Server OAuth app and the Discord bot is dashboard work, not something
 runnable from this repo: [`zoom-discord-scheduling.md`](zoom-discord-scheduling.md#account-setup-one-time-before-the-four-secrets-in-the-readme-mean-anything).
