@@ -30,6 +30,9 @@ A box left empty on Create sessions uses the default here.
 To connect Discord, open the **Connections** tab and press **Add the bot to your Discord server**. You
 need the Manage Server permission there. Then paste your **Server ID** below the button and save.
 
+After saving SMTP on the **Email** tab, press **Send test email**. It sends to your own address and shows
+whether the login was refused. The button appears once SMTP and the From address are saved.
+
 Every optional integration fails *quietly*. If Square is not configured, payment links are
 not created and the app logs one line saying so — and the moment you add the credentials, the next
 pass creates every link that was skipped. There is no separate backfill step to remember.

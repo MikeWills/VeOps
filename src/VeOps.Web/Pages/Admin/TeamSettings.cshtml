@@ -632,6 +632,15 @@ else
                 </div>
                 <button type="submit" class="btn-primary btn-sm" style="margin-top:12px;">Save SMTP</button>
             </form>
+            @if (Model.Team.IsEmailConfigured && Model.EmailSettings is not null)
+            {
+                <form method="post" asp-page-handler="TestSmtp" style="margin-top:12px;">
+                    <input type="hidden" name="TeamId" value="@Model.TeamId" />
+                    <input type="hidden" name="Tab" value="@Model.ActiveTab" />
+                    <button type="submit" class="btn-secondary btn-sm">Send test email</button>
+                    <p class="session-sub">Sends to your own address using the saved settings. Save any changes first.</p>
+                </form>
+            }
 
             <div class="section-head" style="margin-top:28px;"><h2>Email Settings</h2></div>
             <p class="section-intro">

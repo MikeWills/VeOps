@@ -23,6 +23,9 @@ This is the first thing to check — it is deployment-wide, not per team.
 has a real default baked into `appsettings.json`, so a host check alone reads as "configured" the
 instant the repo is cloned.
 
+To check the login itself, press **Team Settings → Email → Send test email**. It says whether the
+login was refused; the full error is in the server log.
+
 An unconfigured team skips quietly with one aggregate INFO line and leaves the tracking field null,
 so the next poll retries automatically once credentials are added. No backfill step is needed.
 

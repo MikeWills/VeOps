@@ -9,6 +9,7 @@ using VeOps.Core.Booking;
 using Microsoft.Extensions.Options;
 using VeOps.Core.Data;
 using VeOps.Core.Discord;
+using VeOps.Core.Email;
 using VeOps.Core.Entities;
 
 namespace VeOps.Web.Pages.Admin;
@@ -31,6 +32,7 @@ public class TeamSettingsModel(
     AppDbContext dbContext, UserManager<User> userManager, AdminAccessScope adminAccessScope,
     TeamSettingsService teamSettingsService,
     TeamLocationService locationService,
+    EmailTestService emailTestService,
     IOptions<DiscordOptions> discordOptions) : PageModel
 {
     [BindProperty(SupportsGet = true)]
@@ -363,6 +365,16 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateSmtpAsync(auth.Value.Team.Id, host, port, username, password, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "SMTP credentials updated.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
+    }
+
+    /// <summary>Sends one message with this team's saved SMTP settings to the signed-in admin (#633).</summary>
+    public async Task<IActionResult> OnPostTestSmtpAsync()
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        EmailTestMessage.Set(TempData, await emailTestService.SendTeamTestAsync(auth.Value.Team, auth.Value.User.Email, CancellationToken.None));
         return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 

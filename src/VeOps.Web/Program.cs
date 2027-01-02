@@ -257,6 +257,7 @@ builder.Services.AddScoped<VecManagementService>();
 builder.Services.AddScoped<FeeConfigurationService>();
 builder.Services.AddScoped<UserManagementService>();
 builder.Services.AddScoped<SystemSettingsService>();
+builder.Services.AddScoped<EmailTestService>();
 
 // AddIdentityCore, not AddIdentity — deliberately skips Identity's own Role tables (Role stays one
 // plain enum column on User, see docs/admin-auth.md). AddIdentityCookies() (below) supplies the
