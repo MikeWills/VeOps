@@ -127,6 +127,10 @@ which is "here's what was built and why, mostly historical.")
 One-line-or-two pointer per feature, newest first — full design rationale lives in the linked
 `/docs/*.md` file, not here. See "Documentation Structure" below for the policy this follows.
 
+- **Send test email on both email setups (#633, 2026-12-31).** See `docs/password-reset.md`'s "Checking
+  that it can send". System Settings and Team Settings → Email each send one message to the signed-in admin
+  with the saved settings and say why it failed (a team sees fixed wording, not the raw error).
+
 - **Applicants stuck after the FCC granted them, "Check now", and results on the roster (#628, #630,
   2026-12-21).** See `docs/uls-watcher.md` and `docs/exam-result-license-class.md`. A candidate still
   waiting on the FCC is never "settled", so a grade entered late is picked up by the schedule; an FCC
@@ -208,23 +212,6 @@ One-line-or-two pointer per feature, newest first — full design rationale live
   `fonts.gstatic.com` allowances are gone and a page load makes no third-party request. Two things
   to carry: `fonts.css` declares weight *ranges* (`400 700` / `400 600`) and a weight outside them
   renders synthetically rather than failing; and the doc records how to re-fetch the four files.
-
-- **The session fee override says what the VEC is owed now, not what the team keeps (#544,
-  2026-09-10).** See `docs/arrl-vec-submission.md`'s "The amount". `Session.RetainedAmountOverride`
-  became **`RemitToVecOverride`**, column renamed by `Phase16RemitToVecOverride`, and
-  `GetFeeSummary` now *states* the remit rather than deriving it — `TotalRetained` is the remainder,
-  clamped at zero. Mike, reading the control: *"I read that button as adjusting what we send to the
-  VEC, not the other way around."* **The old meaning was unreachable on exactly the sessions that
-  needed it**: with no payment records, `max(0, 0 − 16)` was zero and every figure stayed `$0.00`
-  however it was set, so a real ARRL filing went out with a hand-typed amount. The remit is also the
-  number with an external consequence and the one an operator independently knows. **What was traded
-  away, knowingly:** VEC rules cap what a team may *keep*, so the regulated quantity is now derived
-  rather than typed — survivable only because session detail shows both figures side by side. **Two
-  traps worth carrying:** an override is *stated*, so a refund landing afterwards changes what was
-  collected but not what is owed, and nothing flags it; and the migration **renames without
-  converting** — safe here because exactly one production session was overridden and its operator
-  had meant the new sense all along, but there is no safe automatic conversion in general, since
-  retained and remit are only interchangeable when what was collected is known and right.
 
 **Kept here vs. `CHANGELOG.md`:** this section is a bounded, recent-only window (rule of thumb: cap
 around 10 entries), since CLAUDE.md is read in full on every conversation turn and this is the one

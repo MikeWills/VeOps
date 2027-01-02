@@ -8,6 +8,23 @@ that window, or immediately if it's phase-numbered work already summarized in "C
 design rationale for any entry still lives in its linked `/docs/*.md` file, not here or in
 CLAUDE.md — this file, like CLAUDE.md's Change Log, is pointers only.
 
+- **The session fee override says what the VEC is owed now, not what the team keeps (#544,
+  2026-09-10).** See `docs/arrl-vec-submission.md`'s "The amount". `Session.RetainedAmountOverride`
+  became **`RemitToVecOverride`**, column renamed by `Phase16RemitToVecOverride`, and
+  `GetFeeSummary` now *states* the remit rather than deriving it — `TotalRetained` is the remainder,
+  clamped at zero. Mike, reading the control: *"I read that button as adjusting what we send to the
+  VEC, not the other way around."* **The old meaning was unreachable on exactly the sessions that
+  needed it**: with no payment records, `max(0, 0 − 16)` was zero and every figure stayed `$0.00`
+  however it was set, so a real ARRL filing went out with a hand-typed amount. The remit is also the
+  number with an external consequence and the one an operator independently knows. **What was traded
+  away, knowingly:** VEC rules cap what a team may *keep*, so the regulated quantity is now derived
+  rather than typed — survivable only because session detail shows both figures side by side. **Two
+  traps worth carrying:** an override is *stated*, so a refund landing afterwards changes what was
+  collected but not what is owed, and nothing flags it; and the migration **renames without
+  converting** — safe here because exactly one production session was overridden and its operator
+  had meant the new sense all along, but there is no safe automatic conversion in general, since
+  retained and remit are only interchangeable when what was collected is known and right.
+
 - **A user manual, in `docs/wiki`, published to the GitHub wiki on merge (2026-09-09).** See
   `docs/wiki/About-this-wiki.md`. **The mechanism is ported from the sibling Course Ops repo**
   (`AprsWebTracker`) rather than reinvented — `scripts/build_wiki.py` + `publish-wiki.yml`, kept
