@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Admin;
 using VeOps.Core.Authorization;
 using VeOps.Core.Booking;
+using Microsoft.Extensions.Options;
 using VeOps.Core.Data;
+using VeOps.Core.Discord;
+using VeOps.Core.Email;
 using VeOps.Core.Entities;
 
 namespace VeOps.Web.Pages.Admin;
@@ -28,7 +31,9 @@ namespace VeOps.Web.Pages.Admin;
 public class TeamSettingsModel(
     AppDbContext dbContext, UserManager<User> userManager, AdminAccessScope adminAccessScope,
     TeamSettingsService teamSettingsService,
-    TeamLocationService locationService) : PageModel
+    TeamLocationService locationService,
+    EmailTestService emailTestService,
+    IOptions<DiscordOptions> discordOptions) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public int? TeamId { get; set; }
@@ -56,6 +61,9 @@ public class TeamSettingsModel(
     public AvailableLocations? OfferedLocations { get; private set; }
 
     public bool IsSystemAdmin { get; private set; }
+
+    /// <summary>Adds the shared bot to a Discord server; null when this deployment has no Discord client ID set.</summary>
+    public string? DiscordBotInviteUrl => discordOptions.Value.BotInviteUrl;
 
     /// <summary>Label for the team-picker trigger. "Select a team…" rather than "All teams" — this page edits one team's configuration, so there is no merged view to fall back to.</summary>
     public string TeamSummaryLabel { get; private set; } = "Select a team…";
@@ -357,6 +365,16 @@ public class TeamSettingsModel(
 
         var result = await teamSettingsService.UpdateSmtpAsync(auth.Value.Team.Id, host, port, username, password, auth.Value.User.Id, CancellationToken.None);
         SetStatus(result, "SMTP credentials updated.");
+        return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
+    }
+
+    /// <summary>Sends one message with this team's saved SMTP settings to the signed-in admin (#633).</summary>
+    public async Task<IActionResult> OnPostTestSmtpAsync()
+    {
+        var auth = await AuthorizeAsync();
+        if (auth is null) return Forbid();
+
+        EmailTestMessage.Set(TempData, await emailTestService.SendTeamTestAsync(auth.Value.Team, auth.Value.User.Email, CancellationToken.None));
         return RedirectToPage(new { teamId = auth.Value.Team.Id, tab = ActiveTab });
     }
 

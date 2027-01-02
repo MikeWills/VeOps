@@ -3,13 +3,15 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using VeOps.Core.Admin;
+using VeOps.Core.Email;
 using VeOps.Core.Entities;
 
 namespace VeOps.Web.Pages.Admin;
 
 /// <summary>Phase 9c: deployment-wide settings (PII retention window, ULS polling intervals) — SystemAdmin only.</summary>
 [Authorize(Roles = RoleGroups.SystemAdminOnly)]
-public class SystemSettingsModel(UserManager<User> userManager, SystemSettingsService systemSettingsService) : PageModel
+public class SystemSettingsModel(
+    UserManager<User> userManager, SystemSettingsService systemSettingsService, EmailTestService emailTestService) : PageModel
 {
     public int? PiiRetentionWindowDays { get; private set; }
     public int UlsWatcherIntervalHours { get; private set; }
@@ -135,6 +137,20 @@ public class SystemSettingsModel(UserManager<User> userManager, SystemSettingsSe
             _ => "Could not save — the SMTP port must be between 1 and 65535."
         };
 
+        return RedirectToPage();
+    }
+
+    /// <summary>Sends one message with the saved System Email settings to the signed-in admin (#633).</summary>
+    public async Task<IActionResult> OnPostTestSystemEmailAsync()
+    {
+        // Re-checked against the row, not the cookie, like every other handler here (#257).
+        var user = await userManager.GetUserAsync(User);
+        if (user is null || user.Role != UserRole.SystemAdmin)
+        {
+            return Forbid();
+        }
+
+        EmailTestMessage.Set(TempData, await emailTestService.SendSystemTestAsync(user.Email, CancellationToken.None));
         return RedirectToPage();
     }
 

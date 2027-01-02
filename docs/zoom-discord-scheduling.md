@@ -40,12 +40,18 @@ Discord's own dashboards, done once by whoever owns the accounts.
 2. Left sidebar → **Bot**. A bot user is created automatically with the application. Click
    **Reset Token** to reveal it (2FA confirmation if you have it enabled) — this is `Discord:BotToken`.
    Treat it like a password; Discord will silently invalidate it if it ever leaks into a public repo.
-3. Left sidebar → **OAuth2** → **URL Generator**. Under **Scopes**, check **bot**. Under the
-   **Bot Permissions** that appears, check **Manage Events** (this is what allows creating,
-   modifying, and deleting guild scheduled events — no other permissions or privileged gateway
-   intents are needed, since `DiscordEventClient` only ever makes REST calls).
-4. Copy the generated URL, open it in a browser, pick your Discord server, **Authorize**.
-5. **Guild ID** (`Discord:GuildId`): in the Discord app, enable **User Settings → Advanced →
+3. Copy the **Application ID** from **General Information** into `Discord:ClientId` for the Web app
+   (`Discord__ClientId` on a server). It is public, not a secret.
+4. In VeOps, open **Team Settings → Connections → Discord**, press **Add the bot to your Discord
+   server**, pick the server, **Authorize**. Whoever does this needs **Manage Server** there.
+
+   `DiscordOptions.BotInviteUrl` builds that link with the `bot` scope and four permissions: Create
+   Events and Manage Events for session events, View Channel and Send Messages for channel posts.
+   **Do not shorten it to just the client ID.** Discord then uses the application's default install
+   settings, and for this deployment's bot those were `applications.commands` with no permissions
+   (checked 2026-12-31), which authorizes without adding the bot. A private channel still needs the
+   bot added to it by hand.
+5. **Server ID** (`Team.DiscordGuildId`): in the Discord app, enable **User Settings → Advanced →
    Developer Mode**, then right-click your server's icon → **Copy Server ID**.
 
 Once both are done, set the four secrets/one config value per the README's "Configuration &

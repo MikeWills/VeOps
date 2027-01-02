@@ -157,6 +157,13 @@
             <button type="submit" class="btn-primary">Save email settings</button>
         </div>
     </form>
+    @if (Model.IsSystemEmailConfigured)
+    {
+        <form method="post" asp-page-handler="TestSystemEmail" style="margin-top:16px;">
+            <button type="submit" class="btn-secondary">Send test email</button>
+            <p class="session-sub">Sends to your own address using the saved settings. Save any changes first.</p>
+        </form>
+    }
 </div>
 
 <div class="session-panel" style="display:block; margin-top:24px;">
