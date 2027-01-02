@@ -267,6 +267,8 @@ public class TeamSettingsServiceTests
         await using var dbContext = CreateContext();
         var user = await SeedUserAsync(dbContext);
         var team = await SeedTeamAsync(dbContext);
+        team.SmtpHost = "smtp.mailgun.org";
+        team.SmtpUsername = "postmaster@example.org";
         team.SmtpPassword = "original-smtp-secret";
         await dbContext.SaveChangesAsync();
 

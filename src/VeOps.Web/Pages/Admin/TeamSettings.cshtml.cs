@@ -484,6 +484,9 @@ public class TeamSettingsModel(
                 "That SMTP server name wasn't accepted. It must be a public mail server's hostname — "
                 + "not a URL, and not an address inside this network.",
 
+            TeamActionResult.SmtpPasswordRequired =>
+                "Not saved. The mail server, port or username changed, so enter the password for it too.",
+
             TeamActionResult.ArrlSubmissionLocationRequired =>
                 "ARRL needs an exam session location. Enter \"Remote Online\" for a remote session, "
                 + "or the city and state where you meet.",

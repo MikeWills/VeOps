@@ -107,4 +107,35 @@ public class SendTestEmailTests
         Assert.Equal("admin@localhost", sent.ToAddress);
         Assert.Equal("exams@team.example", sent.FromAddress);
     }
+
+    /// <summary>A stored password must not be sent to a server it was not entered for.</summary>
+    [Fact]
+    public async Task ChangingTheServer_WithoutThePassword_IsRefusedOnBothSetups_AndSaysWhy()
+    {
+        using var factory = new WebAppFactory();
+        using var client = factory.CreateClientAs(UserRole.SystemAdmin);
+        await ConfigureAsync(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.SystemSettings.SingleAsync(s => s.Id == 1)).SystemSmtpPassword = "stored";
+            (await db.Teams.SingleAsync(t => t.Id == factory.Seeded.TeamId)).SmtpPassword = "stored";
+            await db.SaveChangesAsync();
+        }
+
+        await PostAsync(client, SystemUrl, $"{SystemUrl}?handler=SystemEmail",
+            new("systemSmtpHost", "smtp.other.example"), new("systemSmtpPort", "587"),
+            new("systemSmtpUsername", "noreply@example.com"), new("systemSmtpPassword", ""));
+        Assert.Contains("enter the password for it too", await client.GetStringAsync(SystemUrl));
+
+        await PostAsync(client, TeamUrl(factory), "/Admin/TeamSettings?handler=UpdateSmtp",
+            new("TeamId", factory.Seeded.TeamId.ToString()), new("Tab", "email"),
+            new("host", "smtp.other.example"), new("port", "587"), new("username", "team-user"), new("password", ""));
+        Assert.Contains("enter the password for it too", await client.GetStringAsync(TeamUrl(factory)));
+
+        using var check = factory.Services.CreateScope();
+        var saved = check.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal("smtp.example.com", (await saved.SystemSettings.SingleAsync(s => s.Id == 1)).SystemSmtpHost);
+        Assert.Equal("smtp.team.example", (await saved.Teams.SingleAsync(t => t.Id == factory.Seeded.TeamId)).SmtpHost);
+    }
 }

@@ -164,7 +164,7 @@ public class TeamEndpointValidationTests
         var (team, user) = await SeedAsync(dbContext);
 
         var result = await CreateService(dbContext).UpdateSmtpAsync(
-            team.Id, host, 587, "postmaster@example.org", password: null, user.Id, CancellationToken.None);
+            team.Id, host, 587, "postmaster@example.org", password: "new-secret", user.Id, CancellationToken.None);
 
         Assert.Equal(TeamActionResult.Success, result);
     }

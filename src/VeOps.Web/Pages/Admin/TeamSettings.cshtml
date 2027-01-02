@@ -630,6 +630,7 @@ else
                     <div class="field" style="max-width:220px;"><label for="smtpUsername">Username</label><input id="smtpUsername" name="username" value="@Model.Team.SmtpUsername" /></div>
                     <div class="field" style="max-width:220px;"><label for="smtpPassword">Password</label><input id="smtpPassword" name="password" type="password" placeholder="@(Model.Team.IsEmailConfigured ? "•••••••• (unchanged)" : "Not set")" /></div>
                 </div>
+                <p class="session-sub">Changing the host, port or username means entering the password again.</p>
                 <button type="submit" class="btn-primary btn-sm" style="margin-top:12px;">Save SMTP</button>
             </form>
             @if (Model.Team.IsEmailConfigured && Model.EmailSettings is not null)

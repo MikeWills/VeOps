@@ -484,6 +484,13 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
             return TeamActionResult.InvalidSmtpHost;
         }
 
+        var blankPassword = SmtpPasswordRule.WhenLeftBlank(
+            team.SmtpHost, team.SmtpPort, team.SmtpUsername, team.SmtpPassword, host, port, username);
+        if (password is null && blankPassword == BlankSmtpPassword.Required)
+        {
+            return TeamActionResult.SmtpPasswordRequired;
+        }
+
         // Read before mutation — this is the one thing EmailConfiguredUtc cares about. See its own
         // doc comment and MessageRuleEligibility: an off-to-on transition here is a floor for every
         // message rule, not just this save.
@@ -496,7 +503,7 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
         team.SmtpHost = string.IsNullOrWhiteSpace(host) ? null : host.Trim();
         team.SmtpPort = port;
         team.SmtpUsername = username;
-        if (password is not null)
+        if (password is not null || blankPassword == BlankSmtpPassword.Forget)
         {
             team.SmtpPassword = password;
         }
@@ -926,6 +933,9 @@ public enum TeamActionResult
     /// The SMTP host was not a plain, externally-routable hostname (issue #259).
     /// </summary>
     InvalidSmtpHost,
+
+    /// <summary>The mail server, port or username changed and the password was left blank. See <see cref="Email.SmtpPasswordRule"/>.</summary>
+    SmtpPasswordRequired,
 
     /// <summary>Uploaded logo's own bytes were neither PNG nor JPEG, whatever the browser declared.</summary>
     LogoUnsupportedFormat,

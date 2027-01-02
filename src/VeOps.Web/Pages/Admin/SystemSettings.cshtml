@@ -141,9 +141,10 @@
         </div>
         <div class="field" style="max-width:400px;">
             <label for="systemSmtpPassword">Password</label>
-            @* Never rendered back — an empty box means "keep the stored secret". *@
+            @* Never rendered back. An empty box keeps the stored password while the login is unchanged. *@
             <input id="systemSmtpPassword" name="systemSmtpPassword" type="password" autocomplete="new-password"
                    placeholder="@(Model.SystemSmtpPasswordIsSet ? "Stored — leave blank to keep" : "")" />
+            <span class="session-sub">Changing the host, port or username means entering the password again.</span>
         </div>
         <div class="field" style="max-width:400px;">
             <label for="systemSmtpFromAddress">From address</label>
