@@ -8,6 +8,15 @@ that window, or immediately if it's phase-numbered work already summarized in "C
 design rationale for any entry still lives in its linked `/docs/*.md` file, not here or in
 CLAUDE.md — this file, like CLAUDE.md's Change Log, is pointers only.
 
+- **Inter / JetBrains Mono, self-hosted, replacing IBM Plex (2026-09-11).** See
+  `docs/typography.md`. Mike: *"I'm not a fan"* of Plex; the pairing was picked from four rendered
+  side by side on the same Sessions list, and the mono-everywhere chrome split was offered as a
+  separate toggle and **kept as-is** — only the faces changed, plus table text 13.5 → 14px. Fonts
+  live under `wwwroot/lib/fonts` like the icons do, so the CSP's `fonts.googleapis.com` /
+  `fonts.gstatic.com` allowances are gone and a page load makes no third-party request. Two things
+  to carry: `fonts.css` declares weight *ranges* (`400 700` / `400 600`) and a weight outside them
+  renders synthetically rather than failing; and the doc records how to re-fetch the four files.
+
 - **The session fee override says what the VEC is owed now, not what the team keeps (#544,
   2026-09-10).** See `docs/arrl-vec-submission.md`'s "The amount". `Session.RetainedAmountOverride`
   became **`RemitToVecOverride`**, column renamed by `Phase16RemitToVecOverride`, and

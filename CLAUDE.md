@@ -127,6 +127,9 @@ which is "here's what was built and why, mostly historical.")
 One-line-or-two pointer per feature, newest first — full design rationale lives in the linked
 `/docs/*.md` file, not here. See "Documentation Structure" below for the policy this follows.
 
+- **System Settings has tabs too (2027-01-02).** See `docs/team-settings-tabs.md`. Email, Schedule,
+  Retention and Banner. Retention, schedule and test mode were one form and now save separately.
+
 - **Send test email on both email setups (#633, 2026-12-31).** See `docs/password-reset.md`'s "Checking
   that it can send". System Settings and Team Settings → Email each send one message to the signed-in admin
   with the saved settings and say why it failed (a team sees fixed wording, not the raw error).
@@ -203,15 +206,6 @@ One-line-or-two pointer per feature, newest first — full design rationale live
   trap for anyone verifying `app.css` through the harness recipe: strip the BOM** — inlined into a
   `<style>`, U+FEFF makes the first selector `﻿:root`, and light mode silently loses every
   token while dark mode looks fine.
-
-- **Inter / JetBrains Mono, self-hosted, replacing IBM Plex (2026-09-11).** See
-  `docs/typography.md`. Mike: *"I'm not a fan"* of Plex; the pairing was picked from four rendered
-  side by side on the same Sessions list, and the mono-everywhere chrome split was offered as a
-  separate toggle and **kept as-is** — only the faces changed, plus table text 13.5 → 14px. Fonts
-  live under `wwwroot/lib/fonts` like the icons do, so the CSP's `fonts.googleapis.com` /
-  `fonts.gstatic.com` allowances are gone and a page load makes no third-party request. Two things
-  to carry: `fonts.css` declares weight *ranges* (`400 700` / `400 600`) and a weight outside them
-  renders synthetically rather than failing; and the doc records how to re-fetch the four files.
 
 **Kept here vs. `CHANGELOG.md`:** this section is a bounded, recent-only window (rule of thumb: cap
 around 10 entries), since CLAUDE.md is read in full on every conversation turn and this is the one

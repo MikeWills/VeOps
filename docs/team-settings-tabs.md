@@ -31,3 +31,18 @@ hard to find. It is split into five tabs. Nothing about what a setting does chan
   teams that only work with one or two.
 - Add the section inside that tab's `@if` in `TeamSettings.cshtml`, with the hidden `Tab` field beside
   the hidden `TeamId`, and have the handler redirect with `tab = ActiveTab`.
+
+## System Settings
+
+`/Admin/SystemSettings` has the same tabs (2027-01-02), built the same way, with four of them:
+
+| Tab (`?tab=`) | Sections |
+|---|---|
+| Email (`email`, the default) | System Email, Test Mode |
+| Schedule (`schedule`) | ULS Polling, Session Ingestion |
+| Retention (`retention`) | PII Retention, Record Retention |
+| Banner (`banner`) | System Banner |
+
+Retention, schedule and test mode used to be one form. **Each now has its own handler, and a handler must
+pass the stored values for everything its tab does not show.** A retention box that arrives blank means
+"keep forever", so a shared save would clear the retention windows from a tab that never displayed them.

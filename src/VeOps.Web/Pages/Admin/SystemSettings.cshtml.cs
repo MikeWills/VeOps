@@ -13,6 +13,15 @@ namespace VeOps.Web.Pages.Admin;
 public class SystemSettingsModel(
     UserManager<User> userManager, SystemSettingsService systemSettingsService, EmailTestService emailTestService) : PageModel
 {
+    /// <summary>The tab asked for (<c>?tab=</c>, or the hidden field every form carries so a save comes back to it).</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? Tab { get; set; }
+
+    public static readonly string[] TabKeys = ["email", "schedule", "retention", "banner"];
+
+    /// <summary>The tab to show: the one asked for, or Email when none or an unknown one was.</summary>
+    public string ActiveTab => TabKeys.Contains(Tab, StringComparer.OrdinalIgnoreCase) ? Tab!.ToLowerInvariant() : TabKeys[0];
+
     public int? PiiRetentionWindowDays { get; private set; }
     public int UlsWatcherIntervalHours { get; private set; }
     public int UlsWatcherStartHourEt { get; private set; }
@@ -73,35 +82,76 @@ public class SystemSettingsModel(
         UpdatedUtc = settings.UpdatedUtc;
     }
 
-    public async Task<IActionResult> OnPostAsync(
-        int? piiRetentionWindowDays, int? veContactRetentionYears, int? auditLogRetentionDays, int? jobRunHistoryRetentionDays, int? vecSubmissionArchiveRetentionDays,
-        int ulsWatcherIntervalHours, int ulsWatcherStartHourEt,
-        int sessionIngestionIntervalMinutes, bool testModeEnabled, string? testModeOverrideEmail)
-    {
-        // Role re-checked here, not just by the [Authorize(Roles = ...)] attribute (#257). The role
-        // in the cookie is a claim baked in at sign-in; the row is the truth. SetRoleAsync now
-        // rotates the security stamp, but revalidation is only every 30 minutes by default, and
-        // during that window this handler rewrites deployment-wide SMTP credentials — the sender
-        // used for password-reset mail — and the PII retention window.
-        var user = await userManager.GetUserAsync(User);
-        if (user is null || user.Role != UserRole.SystemAdmin)
-        {
-            return Forbid();
-        }
+    // Retention, schedule and test mode are saved separately because each is on its own tab: a form can
+    // only speak for the fields it shows, and a retention window arriving blank means "keep forever".
 
+    public async Task<IActionResult> OnPostRetentionAsync(
+        int? piiRetentionWindowDays, int? veContactRetentionYears, int? auditLogRetentionDays,
+        int? jobRunHistoryRetentionDays, int? vecSubmissionArchiveRetentionDays)
+    {
+        var user = await GetSystemAdminAsync();
+        if (user is null) return Forbid();
+
+        var current = await systemSettingsService.GetAsync(CancellationToken.None);
         var result = await systemSettingsService.UpdateAsync(
             piiRetentionWindowDays, veContactRetentionYears, auditLogRetentionDays, jobRunHistoryRetentionDays,
             vecSubmissionArchiveRetentionDays,
-            ulsWatcherIntervalHours, ulsWatcherStartHourEt,
-            sessionIngestionIntervalMinutes, testModeEnabled, testModeOverrideEmail, user.Id, CancellationToken.None);
-        TempData[result == SystemSettingsActionResult.Success ? "StatusMessage" : "ErrorMessage"] = result switch
-        {
-            SystemSettingsActionResult.Success => testModeEnabled ? "System settings updated. Test mode is ON — no real emails will be sent." : "System settings updated.",
-            SystemSettingsActionResult.TestModeMissingOverrideEmail => "Could not save — an override email address is required to turn test mode on.",
-            _ => "Could not save — intervals must be at least 1 minute (session ingestion) or 1 hour (ULS polling), the daily watcher start hour must be 0-23, the candidate retention window (if set) at least 1 day, and the VE contact retention (if set) at least 1 year, and the audit/job-history retention windows (if set) at least 1 day."
-        };
+            current.UlsWatcherIntervalHours, current.UlsWatcherStartHourEt, current.SessionIngestionIntervalMinutes,
+            current.TestModeEnabled, current.TestModeOverrideEmail, user.Id, CancellationToken.None);
 
-        return RedirectToPage();
+        return Saved(result, "Retention settings updated.",
+            "Could not save — each retention setting must be at least 1, or blank to keep everything.");
+    }
+
+    public async Task<IActionResult> OnPostScheduleAsync(
+        int ulsWatcherIntervalHours, int ulsWatcherStartHourEt, int sessionIngestionIntervalMinutes)
+    {
+        var user = await GetSystemAdminAsync();
+        if (user is null) return Forbid();
+
+        var current = await systemSettingsService.GetAsync(CancellationToken.None);
+        var result = await systemSettingsService.UpdateAsync(
+            current.PiiRetentionWindowDays, current.VeContactRetentionYears, current.AuditLogRetentionDays,
+            current.JobRunHistoryRetentionDays, current.VecSubmissionArchiveRetentionDays,
+            ulsWatcherIntervalHours, ulsWatcherStartHourEt, sessionIngestionIntervalMinutes,
+            current.TestModeEnabled, current.TestModeOverrideEmail, user.Id, CancellationToken.None);
+
+        return Saved(result, "Schedule updated.",
+            "Could not save — the first check must be an hour from 0 to 23, and both intervals at least 1.");
+    }
+
+    public async Task<IActionResult> OnPostTestModeAsync(bool testModeEnabled, string? testModeOverrideEmail)
+    {
+        var user = await GetSystemAdminAsync();
+        if (user is null) return Forbid();
+
+        var current = await systemSettingsService.GetAsync(CancellationToken.None);
+        var result = await systemSettingsService.UpdateAsync(
+            current.PiiRetentionWindowDays, current.VeContactRetentionYears, current.AuditLogRetentionDays,
+            current.JobRunHistoryRetentionDays, current.VecSubmissionArchiveRetentionDays,
+            current.UlsWatcherIntervalHours, current.UlsWatcherStartHourEt, current.SessionIngestionIntervalMinutes,
+            testModeEnabled, testModeOverrideEmail, user.Id, CancellationToken.None);
+
+        return Saved(result,
+            testModeEnabled ? "Test mode is ON — no real emails will be sent." : "Test mode is off — emails go to their real recipients.",
+            result == SystemSettingsActionResult.TestModeMissingOverrideEmail
+                ? "Could not save — an override email address is required to turn test mode on."
+                : "Could not save — a setting on the Schedule or Retention tab is out of range. Fix it there first.");
+    }
+
+    /// <summary>
+    /// The signed-in user if they are a SystemAdmin right now, else null. Checked against the row, not
+    /// just the [Authorize] attribute (#257): the role in the cookie dates from sign-in and is only
+    /// revalidated every 30 minutes.
+    /// </summary>
+    private async Task<User?> GetSystemAdminAsync() =>
+        await userManager.GetUserAsync(User) is { Role: UserRole.SystemAdmin } user ? user : null;
+
+    private RedirectToPageResult Saved(SystemSettingsActionResult result, string success, string failure)
+    {
+        var ok = result == SystemSettingsActionResult.Success;
+        TempData[ok ? "StatusMessage" : "ErrorMessage"] = ok ? success : failure;
+        return RedirectToPage(new { tab = ActiveTab });
     }
 
     /// <summary>
@@ -139,7 +189,7 @@ public class SystemSettingsModel(
             _ => "Could not save — the SMTP port must be between 1 and 65535."
         };
 
-        return RedirectToPage();
+        return RedirectToPage(new { tab = ActiveTab });
     }
 
     /// <summary>Sends one message with the saved System Email settings to the signed-in admin (#633).</summary>
@@ -153,7 +203,7 @@ public class SystemSettingsModel(
         }
 
         EmailTestMessage.Set(TempData, await emailTestService.SendSystemTestAsync(user.Email, CancellationToken.None));
-        return RedirectToPage();
+        return RedirectToPage(new { tab = ActiveTab });
     }
 
     /// <summary>
@@ -177,6 +227,6 @@ public class SystemSettingsModel(
             _ => "Could not save — a message is required to turn the banner on."
         };
 
-        return RedirectToPage();
+        return RedirectToPage(new { tab = ActiveTab });
     }
 }
