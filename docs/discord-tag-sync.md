@@ -68,6 +68,13 @@ step below means the first disagreement is *shown* rather than applied.
   all, and a role reaching a tag does not change that.
 - **Never creates or deletes people.** Neither VE records nor team memberships.
 
+### What the public pages promise
+
+`/Privacy` ("If you use Discord") and `/Terms` say what the bot reads, keeps and posts, and both are linked
+from the bot's Discord application page. They promise that it does not read messages, does not change
+roles or nicknames, and stores nothing about members who are not matched to a VE. **Change what
+`DiscordEventClient` or `DiscordTagSyncService` reads, stores or posts, and those pages change with it.**
+
 ## Exceptions, in both directions
 
 Doing nothing is the right *action* for both no-op cases above, but it is also how a mapping mistake

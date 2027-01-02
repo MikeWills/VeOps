@@ -14,7 +14,7 @@ server, which is why no single team's admin can edit them.
 | **Teams** | Create a team. Everything else about a team is the Team Admin's. |
 | **VECs** | Shared reference data — the real-world coordinating organisations. One row per VEC across the whole deployment, not one per team. Includes how many business days the VEC takes to file with the FCC, which candidate messages use to say when to expect the FCC's notice. |
 | **Fee Configurations** | The fee structure. |
-| **System Settings** | Deployment-wide settings in four tabs. **Email** holds System Email, which sends password resets (press **Send test email** after changing it), and test mode. **Schedule** sets how often the app checks the FCC and ExamTools. **Retention** sets how long records are kept. **Banner** shows a message on every page. |
+| **System Settings** | Deployment-wide settings in four tabs. **Email** holds System Email, which sends password resets (press **Send test email** after changing it; changing the host, port or username needs the password again), and test mode. **Schedule** sets how often the app checks the FCC and ExamTools. **Retention** sets how long records are kept. **Banner** shows a message on every page. |
 
 You also grant the Team Admin role, and you are the only role that sees every team's Audit Log, Job
 History and Reconciliation merged together.

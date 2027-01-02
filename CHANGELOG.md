@@ -8,6 +8,31 @@ that window, or immediately if it's phase-numbered work already summarized in "C
 design rationale for any entry still lives in its linked `/docs/*.md` file, not here or in
 CLAUDE.md — this file, like CLAUDE.md's Change Log, is pointers only.
 
+- **Deploys land beside the running release and roll back by themselves (2026-09-13).** See
+  `docs/deployment.md`'s "Releases and rollback". The box is on the on-prem standard now:
+  `/opt/vesessionmanager/releases/<tag>/` + a `current` symlink the units run through, one
+  server-side `ops/deploy-release` that snapshots, flips, starts and health-checks — and **flips
+  back to the previous release if health fails**, so a bad tag no longer leaves the box down;
+  a per-app deploy key whose forced command (`ops/ssh-deploy-command`) accepts only an rsync into
+  `releases/`, `deploy <tag>` and `prune`; the host key pinned from `DEPLOY_HOST_KEY` instead of
+  `ssh-keyscan`; Serilog at an absolute `/var/lib/vesessionmanager/logs/`. `ops/` is **committed**
+  now, not gitignored — but a merge still puts nothing on the box; re-running `setup-server.sh`
+  there does, and it also performs the one-time move off the old in-place layout. **Two things to
+  carry:** the automatic rollback is code-only — a migration that ran stays ran, and the runbook's
+  step B is the way back for data; and the *next* tag deploy fails until the box has been migrated
+  and the two new secrets (`SSH_PRIVATE_KEY` for this app's key, `DEPLOY_HOST_KEY`) exist — the
+  order is in `docs/runbooks/deploy-a-release.md`'s preconditions.
+
+- **The "front panel" design pass (2026-09-12).** See `docs/front-panel-design.md`. A CSS-only
+  reshaping after the font swap changed nothing visible: graphite chassis under a 3px amber rule,
+  amber as the *one* accent (active nav underline, primary button), mono for data only, sentence-
+  case labels with no tracking (zero `text-transform: uppercase` left in `app.css`), tables as
+  ruled rows with no card, filters as tabs on a rule, the session header as a facts list. Markup
+  untouched except `VE OPS` → `VE Ops`. Rules for new screens are in the doc's "The rules". **One
+  trap for anyone verifying `app.css` through the harness recipe: strip the BOM** — inlined into a
+  `<style>`, U+FEFF makes the first selector `﻿:root`, and light mode silently loses every
+  token while dark mode looks fine.
+
 - **Inter / JetBrains Mono, self-hosted, replacing IBM Plex (2026-09-11).** See
   `docs/typography.md`. Mike: *"I'm not a fan"* of Plex; the pairing was picked from four rendered
   side by side on the same Sessions list, and the mono-everywhere chrome split was offered as a

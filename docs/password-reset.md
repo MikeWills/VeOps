@@ -88,6 +88,14 @@ NuGet package needs sign-off per CLAUDE.md). It models the one property the suit
 token dies when the security stamp rotates — and deliberately nothing else; expiry and signing are
 Identity's job.
 
+## The stored password
+
+The screen never shows it, and a blank box keeps it only while the host, port and username are unchanged
+(#637). Otherwise an admin could point the host at their own server and be sent a password they cannot
+read. Changing any of the three without the password is refused. Clearing the host or username turns
+System Email off and forgets the password, so the same thing cannot be done in two saves. Each team's SMTP
+settings follow the same rule, in `SmtpPasswordRule`.
+
 ## Checking that it can send
 
 Verified live 2026-12-31, when a production reset arrived after a rejected SMTP password was replaced.
