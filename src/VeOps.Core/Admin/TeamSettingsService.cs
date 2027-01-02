@@ -796,13 +796,17 @@ public class TeamSettingsService(AppDbContext dbContext, TimeProvider timeProvid
     ///
     /// <para>No allowlist here, deliberately: teams legitimately use their own mail providers, so
     /// naming them in code would be wrong. What is excluded is everything that cannot be a real
-    /// external mail server — anything resolving to loopback, link-local (including cloud metadata at
+    /// external mail server — any literal address in loopback, link-local (including cloud metadata at
     /// <c>169.254.169.254</c>), or RFC1918 space — plus values that are not a bare host at all.</para>
     ///
     /// <para><b>This is a smaller guarantee than #258's, and knowingly so.</b> It stops the SSRF and
     /// the obvious internal-network probe; it does not stop an admin naming a mail server they
     /// control, which no host check can. The residual risk is bounded by SMTP credentials being
     /// per-team and by the audit entry the change writes.</para>
+    ///
+    /// <para>A public name that points at an internal address also passes, and nothing checks again at
+    /// connect time. Accepted for now: it takes a trusted Team Admin, and a team's test email reports
+    /// only a generic failure. Revisit if Team Admin is given to people the deployment does not know.</para>
     /// </summary>
     public static bool IsAcceptableSmtpHost(string? host)
     {

@@ -24,7 +24,8 @@ has a real default baked into `appsettings.json`, so a host check alone reads as
 instant the repo is cloned.
 
 To check the login itself, press **Team Settings → Email → Send test email**. It says whether the
-login was refused; the full error is in the server log.
+login was refused; the full error is in the server log. If you correct the host, port or username, have the
+mail password ready: the saved one is not carried over.
 
 An unconfigured team skips quietly with one aggregate INFO line and leaves the tracking field null,
 so the next poll retries automatically once credentials are added. No backfill step is needed.

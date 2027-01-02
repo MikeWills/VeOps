@@ -130,6 +130,13 @@ One-line-or-two pointer per feature, newest first — full design rationale live
 - **System Settings has tabs too (2027-01-02).** See `docs/team-settings-tabs.md`. Email, Schedule,
   Retention and Banner. Retention, schedule and test mode were one form and now save separately.
 
+- **A stored mail password stays with its login (#637, 2027-01-01).** See `docs/password-reset.md`'s "The
+  stored password". Changing the host, port or username needs the password again; clearing them forgets it.
+
+- **"Add the bot" link, terms page, and Discord in the privacy policy (#635, #636, 2027-01-01).** See
+  `docs/zoom-discord-scheduling.md` and `docs/discord-tag-sync.md`'s "What the public pages promise". The
+  link must carry scope and permissions: with only the client ID, Discord did not add the bot.
+
 - **Send test email on both email setups (#633, 2026-12-31).** See `docs/password-reset.md`'s "Checking
   that it can send". System Settings and Team Settings → Email each send one message to the signed-in admin
   with the saved settings and say why it failed (a team sees fixed wording, not the raw error).
@@ -181,31 +188,6 @@ One-line-or-two pointer per feature, newest first — full design rationale live
   `ManualToVe`** — the two screens answer different tokens, and one trigger would offer session tags
   that render blank from the directory. Also fixed there: `{{SessionDate}}` was the last VE-facing
   path still rendering UTC (the #205 drift), now `SessionTimeFormatter.ForCandidate`.
-
-- **Deploys land beside the running release and roll back by themselves (2026-09-13).** See
-  `docs/deployment.md`'s "Releases and rollback". The box is on the on-prem standard now:
-  `/opt/vesessionmanager/releases/<tag>/` + a `current` symlink the units run through, one
-  server-side `ops/deploy-release` that snapshots, flips, starts and health-checks — and **flips
-  back to the previous release if health fails**, so a bad tag no longer leaves the box down;
-  a per-app deploy key whose forced command (`ops/ssh-deploy-command`) accepts only an rsync into
-  `releases/`, `deploy <tag>` and `prune`; the host key pinned from `DEPLOY_HOST_KEY` instead of
-  `ssh-keyscan`; Serilog at an absolute `/var/lib/vesessionmanager/logs/`. `ops/` is **committed**
-  now, not gitignored — but a merge still puts nothing on the box; re-running `setup-server.sh`
-  there does, and it also performs the one-time move off the old in-place layout. **Two things to
-  carry:** the automatic rollback is code-only — a migration that ran stays ran, and the runbook's
-  step B is the way back for data; and the *next* tag deploy fails until the box has been migrated
-  and the two new secrets (`SSH_PRIVATE_KEY` for this app's key, `DEPLOY_HOST_KEY`) exist — the
-  order is in `docs/runbooks/deploy-a-release.md`'s preconditions.
-
-- **The "front panel" design pass (2026-09-12).** See `docs/front-panel-design.md`. A CSS-only
-  reshaping after the font swap changed nothing visible: graphite chassis under a 3px amber rule,
-  amber as the *one* accent (active nav underline, primary button), mono for data only, sentence-
-  case labels with no tracking (zero `text-transform: uppercase` left in `app.css`), tables as
-  ruled rows with no card, filters as tabs on a rule, the session header as a facts list. Markup
-  untouched except `VE OPS` → `VE Ops`. Rules for new screens are in the doc's "The rules". **One
-  trap for anyone verifying `app.css` through the harness recipe: strip the BOM** — inlined into a
-  `<style>`, U+FEFF makes the first selector `﻿:root`, and light mode silently loses every
-  token while dark mode looks fine.
 
 **Kept here vs. `CHANGELOG.md`:** this section is a bounded, recent-only window (rule of thumb: cap
 around 10 entries), since CLAUDE.md is read in full on every conversation turn and this is the one
