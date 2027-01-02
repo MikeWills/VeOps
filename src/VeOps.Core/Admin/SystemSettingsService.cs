@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using VeOps.Core.Data;
+using VeOps.Core.Email;
 using VeOps.Core.Entities;
 
 namespace VeOps.Core.Admin;
@@ -101,9 +102,9 @@ public class SystemSettingsService(AppDbContext dbContext, TimeProvider timeProv
     /// Separate from UpdateAsync rather than seven more parameters on an already-eight-parameter
     /// method, and it keeps its own audit line.
     ///
-    /// <paramref name="password"/> follows TeamSettingsService's convention: **null means "leave the
-    /// stored secret alone"**, so an admin editing the host or username doesn't have to retype the
-    /// password (and the page never has to render it back into the DOM to preserve it).
+    /// <paramref name="password"/> null means the box was left blank. The stored password is kept only
+    /// while the host, port and username are unchanged — see <see cref="SmtpPasswordRule"/>. The page
+    /// never renders it back.
     /// </summary>
     public async Task<SystemSettingsActionResult> UpdateSystemEmailAsync(
         string? host,
@@ -124,13 +125,21 @@ public class SystemSettingsService(AppDbContext dbContext, TimeProvider timeProv
         var settings = await GetAsync(cancellationToken);
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
+        var blankPassword = SmtpPasswordRule.WhenLeftBlank(
+            settings.SystemSmtpHost, settings.SystemSmtpPort, settings.SystemSmtpUsername, settings.SystemSmtpPassword,
+            host, port, username);
+        if (password is null && blankPassword == BlankSmtpPassword.Required)
+        {
+            return SystemSettingsActionResult.SmtpPasswordRequired;
+        }
+
         settings.SystemSmtpHost = Blank(host);
         settings.SystemSmtpPort = port;
         settings.SystemSmtpUsername = Blank(username);
         settings.SystemSmtpUseStartTls = useStartTls;
         settings.SystemSmtpFromAddress = Blank(fromAddress);
         settings.SystemSmtpFromDisplayName = Blank(fromDisplayName);
-        if (password is not null)
+        if (password is not null || blankPassword == BlankSmtpPassword.Forget)
         {
             settings.SystemSmtpPassword = password;
         }
@@ -218,5 +227,8 @@ public enum SystemSettingsActionResult
     Success,
     InvalidValue,
     TestModeMissingOverrideEmail,
-    SystemBannerMissingMessage
+    SystemBannerMissingMessage,
+
+    /// <summary>The mail server, port or username changed and the password was left blank. See <see cref="Email.SmtpPasswordRule"/>.</summary>
+    SmtpPasswordRequired
 }

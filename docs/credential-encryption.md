@@ -13,7 +13,9 @@ team against an external service:
 - `ZoomClientSecret`
 - `SquareAccessToken`
 - `SquareWebhookSignatureKey`
-- `SmtpPassword`
+- `SmtpPassword`. Also bound to the login it was entered for: changing the host, port or username needs
+  the password again, and clearing them forgets it, so an admin cannot have it sent to a server of their
+  own (`SmtpPasswordRule`, shared with System Email, 2027-01-01)
 
 Deliberately left plaintext: `ExamToolsUsername`, `ZoomAccountId`, `ZoomClientId`,
 `SquareLocationId`, `SquareWebhookNotificationUrl`, `SmtpHost`, `SmtpUsername`. These are ids/urls/

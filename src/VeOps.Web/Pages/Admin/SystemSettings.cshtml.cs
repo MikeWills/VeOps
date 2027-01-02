@@ -126,7 +126,7 @@ public class SystemSettingsModel(
 
         var result = await systemSettingsService.UpdateSystemEmailAsync(
             systemSmtpHost, systemSmtpPort, systemSmtpUsername,
-            // Blank => null => "leave the stored secret alone". Only a non-empty box changes it.
+            // Blank => null, which keeps the stored password only if the login is unchanged.
             string.IsNullOrWhiteSpace(systemSmtpPassword) ? null : systemSmtpPassword,
             systemSmtpUseStartTls, systemSmtpFromAddress, systemSmtpFromDisplayName,
             user.Id, CancellationToken.None);
@@ -134,6 +134,8 @@ public class SystemSettingsModel(
         TempData[result == SystemSettingsActionResult.Success ? "StatusMessage" : "ErrorMessage"] = result switch
         {
             SystemSettingsActionResult.Success => "System email settings updated.",
+            SystemSettingsActionResult.SmtpPasswordRequired =>
+                "Not saved. The mail server, port or username changed, so enter the password for it too.",
             _ => "Could not save — the SMTP port must be between 1 and 65535."
         };
 

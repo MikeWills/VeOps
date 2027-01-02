@@ -33,6 +33,9 @@ need the Manage Server permission there. Then paste your **Server ID** below the
 After saving SMTP on the **Email** tab, press **Send test email**. It sends to your own address and shows
 whether the login was refused. The button appears once SMTP and the From address are saved.
 
+If you change the SMTP host, port or username, enter the password again. The saved one is not carried
+over to a different login.
+
 Every optional integration fails *quietly*. If Square is not configured, payment links are
 not created and the app logs one line saying so — and the moment you add the credentials, the next
 pass creates every link that was skipped. There is no separate backfill step to remember.
