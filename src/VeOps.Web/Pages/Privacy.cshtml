@@ -104,7 +104,7 @@
     {
         <p>
             If you stop volunteering — no active team roster membership, and no session worked for
-            <strong>@veYears years</strong> — we clear your email address, phone number, home
+            <strong>@veYears @(veYears == 1 ? "year" : "years")</strong> — we clear your email address, phone number, home
             address, Discord username and any notes about you. Your name, call sign, FRN,
             accreditations and the record of sessions you worked are kept, because together they are
             the record that you were qualified to administer those exams.
@@ -117,4 +117,30 @@
             Ask your team's administrators if you would like yours removed.
         </p>
     }
+
+    @* Linked from the bot's Discord profile. Every claim here is about what DiscordEventClient and
+       DiscordTagSyncService do, so a change to what either one reads, stores or posts changes this. *@
+    <h2 id="discord">If you use Discord</h2>
+    <p>
+        Some exam teams add the VE Ops bot to their Discord server. The bot does not read or store
+        your messages, and it never changes your roles or nickname.
+    </p>
+    <ul>
+        <li><strong>What it posts</strong> — events for exam sessions, including the Zoom link, and the
+            messages the team has set up. A team can choose to include a candidate's name or call sign
+            in a message. Anyone who can see that event or channel can see what was posted.</li>
+        <li><strong>What it reads</strong> — the server's events, channel names and role names. If the
+            team uses role matching, also each member's Discord user ID, username, display name,
+            nickname and roles, to find the members who are on the team's examiner list.</li>
+        <li><strong>What we keep</strong> — for examiners we match, the Discord user ID and username,
+            and the team tags that come from their roles. The app's activity log also records the
+            match and tag changes. We do not store details of members who are not matched.</li>
+    </ul>
+    <p>
+        We do not sell Discord information or use it for advertising. It is visible to the team's
+        administrators, this site's administrators and you. To have your
+        Discord details removed, ask your team's administrators; if you are still in the team's server
+        and role matching is on, ask them to stop matching you too, or it will be read again. What the
+        bot already posted stays in Discord until someone in that server deletes it.
+    </p>
 </div>

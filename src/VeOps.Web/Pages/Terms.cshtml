@@ -1,0 +1,69 @@
+@page
+@model TermsModel
+@{
+    ViewData["Title"] = "Terms of Service";
+    Layout = "_PublicLayout";
+}
+
+<div class="policy">
+    <h1>Terms of Service</h1>
+    <p class="policy-updated">VE Ops and the VE Ops Discord bot &middot; Last updated December 31, 2026</p>
+
+    <p class="policy-note">
+        VE Ops helps Volunteer Examiner teams run amateur radio license exam sessions. These terms
+        cover this website and its Discord bot. By using either one, or adding the bot to a Discord
+        server, you agree to them.
+    </p>
+
+    <h2>What the bot does</h2>
+    <ul>
+        <li>Creates, updates and removes Discord events for a team's exam sessions</li>
+        <li>Posts the messages a team has set up, in the channels the team chose</li>
+        <li>If the team turns it on, reads server members and their roles to keep the team's examiner list up to date</li>
+    </ul>
+
+    <h2>Adding the bot to a server</h2>
+    <p>
+        Add the bot only to a server you are allowed to manage. Your team decides what it posts and
+        where, and is responsible for that content. You can remove the bot from your server at any time.
+    </p>
+
+    <h2>Using it fairly</h2>
+    <p>Do not use VE Ops or the bot to:</p>
+    <ul>
+        <li>break the law, FCC rules, or Discord's Terms of Service and Community Guidelines</li>
+        <li>send spam or harass anyone</li>
+        <li>get at information or accounts that are not yours</li>
+        <li>disrupt the service or try to get around its limits</li>
+    </ul>
+
+    <h2>What we do not control</h2>
+    <p>
+        VE Ops is not the FCC, a Volunteer Examiner Coordinator, or Discord, and is not endorsed by
+        them. Exam results and licenses are decided by the examiners, the coordinator and the FCC.
+        Discord, Zoom, Square and other services have their own terms.
+    </p>
+
+    <h2>No warranty</h2>
+    <p>
+        VE Ops is run by volunteers and provided "as is", without warranties of any kind. It may be
+        unavailable, late or wrong, so check anything important with your exam team. As far as the law
+        allows, the people who run and build it are not liable for losses that come from using it or
+        from being unable to use it.
+    </p>
+
+    <h2>Ending access and changes</h2>
+    <p>
+        We may suspend access or remove the bot from a server if these terms are broken, or stop
+        offering the service. We may also update these terms; the date at the top shows when they last
+        changed, and continuing to use the service means you accept the new version.
+    </p>
+
+    <h2>Privacy and questions</h2>
+    <p>
+        The <a asp-page="/Privacy">Privacy Policy</a> explains what we collect and keep. For questions
+        about a session, contact the exam team running it. For questions about the software or the bot, use the
+        <a href="https://github.com/MikeWills/VeOps/issues" target="_blank" rel="noopener noreferrer">project's issue page</a>,
+        which is public, so please leave out personal information.
+    </p>
+</div>
